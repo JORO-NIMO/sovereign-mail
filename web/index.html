@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="mail-interactive" content="MAIL_INTERACTIVE_PLACEHOLDER"><meta name="mail-csrf" content="MAIL_CSRF_PLACEHOLDER"><title>Sovereign Mail</title>
+<link rel="stylesheet" href="/app.css"><script defer src="/app.js"></script></head>
+<body><main><aside><header><span class="mark" aria-hidden="true">S</span><div><strong>Sovereign Mail</strong><small>PRIVATE WORKSPACE</small></div></header>
+<button class="primary" id="compose">＋ Compose</button>
+<nav aria-label="Mail folders"><button id="inbox" aria-pressed="true">Inbox <span id="count"></span></button><button id="sent" aria-pressed="false">Sent</button></nav>
+<footer><span class="dot"></span><span id="account">Connecting…</span></footer><button id="logout" class="quiet" hidden>Sign out</button></aside>
+<section class="list" aria-labelledby="folder"><div class="top"><h1 id="folder">Inbox</h1><button id="refresh" class="quiet">Refresh</button></div><div id="messages"></div></section>
+<section class="reading" aria-label="Message"><div id="reader" class="empty"><span class="mark">✉</span><h2>Select a message</h2><p>Choose an email from the list to read or reply.</p></div></section></main>
+<p id="status" role="status" hidden></p>
+<dialog id="sign-in"><form id="login"><div class="top"><h2>Sign in to your mail</h2></div>
+<div id="password-login"><p class="intro">Use the address and mailbox app password issued by your organization.</p>
+<label>Mailbox address<input type="email" name="email" autocomplete="username" required maxlength="254"></label>
+<label>Mailbox app password<input type="password" name="password" autocomplete="current-password" required maxlength="1024"></label>
+<button id="login-button" class="primary">Sign in</button></div><div id="oauth-login" hidden><p class="intro">Continue to your organization’s mail server to sign in.</p><button type="button" class="primary" id="oauth-button">Continue to secure sign-in</button></div><p id="login-status" role="status"></p></form></dialog>
+<dialog id="draft"><form id="form"><div class="top"><h2 id="draft-title">New message</h2><button class="quiet" type="button" id="close" aria-label="Close compose">×</button></div>
+<label>To <input type="email" name="to" required autocomplete="off"></label>
+<label>Subject <input name="subject" required maxlength="200"></label>
+<label>Message <textarea name="text" required maxlength="12000" rows="8"></textarea></label>
+<input type="hidden" name="reply"><p id="draft-status" role="status"></p><button id="send" class="primary">Send message</button></form></dialog>
+</body></html>

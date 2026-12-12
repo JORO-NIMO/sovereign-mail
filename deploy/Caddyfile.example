@@ -1,0 +1,10 @@
+# One organization host. Replace with the exact MAIL_PUBLIC_ORIGIN hostname.
+webmail.example.org {
+    header {
+        Strict-Transport-Security "max-age=31536000"
+        -Server
+    }
+    # Keep callback codes/tokens out of access logs. Do not enable raw access
+    # logging for /oauth/callback or request body/header capture.
+    reverse_proxy 127.0.0.1:8081
+}

@@ -1,0 +1,32 @@
+[Unit]
+Description=Sovereign Mail Rust gateway (one service per organization host)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=sovereign-mail
+Group=sovereign-mail
+EnvironmentFile=/etc/sovereign-mail/gateway.env
+ExecStart=/usr/local/bin/sovereign-mail
+Restart=on-failure
+RestartSec=3s
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+AmbientCapabilities=
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

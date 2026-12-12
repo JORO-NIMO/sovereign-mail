@@ -1,0 +1,10 @@
+/target/
+/.lab/
+/.env
+/.env.*
+!/.env.example
+*.log
+*.pem
+*.key
+*app-password*
+*.session
