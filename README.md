@@ -75,5 +75,5 @@ See [Organization deployment and governance](GOVERNANCE.md). An organization own
 
 ## Scope
 
-One organization per gateway with separate user sign-in, last 25 Inbox and Sent messages per account, plain-text mail, and an explicit recipient allowlist. Organization onboarding is operator-managed through Stalwart, not public self-signup. Public deployment must pass the launch gates. No attachments, migration, or approval for handling officially classified material.
+One organization per gateway with separate user sign-in, last 25 Inbox and Sent messages per account, plain-text mail, and configurable file attachments. Set `MAIL_ALLOWED_TO=*` only in a verified production deployment: it permits authenticated users to address external recipients but does not make Stalwart an open relay. The gateway defaults to 10 attachments, 10 MiB each and 25 MiB total; configure Stalwart JMAP upload and Email attachment limits at least as high, and deploy malware scanning and retention rules before accepting untrusted files. Organization onboarding is operator-managed through Stalwart, not public self-signup. Public deployment must pass the launch gates. No migration or approval for handling officially classified material.
 The dashboard never renders incoming HTML and does not fetch remote images.

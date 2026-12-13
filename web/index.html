@@ -1,8 +1,9 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="mail-interactive" content="MAIL_INTERACTIVE_PLACEHOLDER"><meta name="mail-csrf" content="MAIL_CSRF_PLACEHOLDER"><title>Sovereign Mail</title>
+<link rel="icon" type="image/png" href="/assets/sovereign-mail-favicon.png">
 <link rel="stylesheet" href="/app.css"><script defer src="/app.js"></script></head>
-<body><main><aside><header><span class="mark" aria-hidden="true">S</span><div><strong>Sovereign Mail</strong><small>PRIVATE WORKSPACE</small></div></header>
+<body><main><aside><header><img class="brand-logo" src="/assets/sovereign-mail-logo.png" alt=""><div><strong>Sovereign Mail</strong><small>YOUR MAIL. YOUR CONTROL.</small></div></header>
 <button class="primary" id="compose">＋ Compose</button>
 <nav aria-label="Mail folders"><button id="inbox" aria-pressed="true">Inbox <span id="count"></span></button><button id="sent" aria-pressed="false">Sent</button></nav>
 <footer><span class="dot"></span><span id="account">Connecting…</span></footer><button id="logout" class="quiet" hidden>Sign out</button></aside>
@@ -18,5 +19,6 @@
 <label>To <input type="email" name="to" required autocomplete="off"></label>
 <label>Subject <input name="subject" required maxlength="200"></label>
 <label>Message <textarea name="text" required maxlength="12000" rows="8"></textarea></label>
+<label>Attachments <input id="attachments" type="file" name="attachments" multiple><small id="attachment-help">Up to 10 files, 10 MB each, 25 MB total. Files are handled by your organization’s mail server and policy.</small></label>
 <input type="hidden" name="reply"><p id="draft-status" role="status"></p><button id="send" class="primary">Send message</button></form></dialog>
 </body></html>

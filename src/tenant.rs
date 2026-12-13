@@ -15,6 +15,7 @@ pub struct Gateway {
     pub host: String,
     pub token: String,
     pub allowed: Vec<String>,
+    pub attachments: AttachmentLimits,
     pub domain: Option<String>,
     pub oauth: Option<oauth::Flow>,
     fixed: Option<Arc<App>>,
@@ -24,7 +25,13 @@ pub struct Gateway {
 }
 
 impl Gateway {
-    pub fn from_env(http: Client, jmap: Url, host: String, allowed: Vec<String>) -> Result<Self> {
+    pub fn from_env(
+        http: Client,
+        jmap: Url,
+        host: String,
+        allowed: Vec<String>,
+        attachments: AttachmentLimits,
+    ) -> Result<Self> {
         let public = env::var("MAIL_PUBLIC_ORIGIN").ok();
         let (origin, host) = if let Some(value) = public.as_deref() {
             oauth::public_origin(value)?
@@ -72,6 +79,7 @@ impl Gateway {
                 email,
                 credential: Credential::Basic(Zeroizing::new(password)),
                 allowed: allowed.clone(),
+                attachments,
             }))
         };
         Ok(Self {
@@ -80,6 +88,7 @@ impl Gateway {
             http,
             jmap,
             allowed,
+            attachments,
             domain,
             cookie: if oauth.is_some() {
                 "__Host-sovereign-session".to_owned()
@@ -250,6 +259,7 @@ pub async fn login(
         email,
         credential: Credential::Basic(Zeroizing::new(input.password)),
         allowed: g.allowed.clone(),
+        attachments: g.attachments,
     });
     let _ = app.session().await.map_err(|_| reject())?;
     let cookie = g.issue(&headers, app, SESSION_SECS)?;

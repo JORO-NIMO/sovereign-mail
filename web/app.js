@@ -82,8 +82,10 @@ form.addEventListener('submit',async e=>{
   e.preventDefault(); const send=byId('send'), output=byId('draft-status');
   send.disabled=true; byId('close').disabled=true; output.textContent='Submitting to Stalwart…';
   try {
-    const response=await fetch('/api/send',{method:'POST',headers:{'content-type':'application/json','x-mail-csrf':token},
-      body:JSON.stringify(Object.fromEntries(new FormData(form)))});
+    const formData=new FormData(form), files=byId('attachments').files;
+    const response=await fetch(files.length?'/api/send/attachments':'/api/send',{method:'POST',
+      headers:files.length?{'x-mail-csrf':token}:{'content-type':'application/json','x-mail-csrf':token},
+      body:files.length?formData:JSON.stringify(Object.fromEntries(formData))});
     if (response.status===401 && interactive) { requestSignIn(); return; }
     const result=await response.json();
     if(!response.ok||!result.queued)throw new Error(result.error||'Stalwart did not confirm submission.');

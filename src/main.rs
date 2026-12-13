@@ -1,8 +1,8 @@
 use anyhow::{Context, Result, anyhow, ensure};
 use axum::{
     Extension, Json, Router,
-    extract::{DefaultBodyLimit, Request, State},
-    http::{HeaderValue, StatusCode},
+    extract::{DefaultBodyLimit, Multipart, Request, State},
+    http::{HeaderValue, StatusCode, header},
     middleware::{self, Next},
     response::{Html, IntoResponse, Response},
     routing::{get, post},
@@ -27,6 +27,14 @@ struct App {
     email: String,
     credential: Credential,
     allowed: Vec<String>,
+    attachments: AttachmentLimits,
+}
+
+#[derive(Clone, Copy)]
+struct AttachmentLimits {
+    count: usize,
+    each_bytes: usize,
+    total_bytes: usize,
 }
 
 enum Credential {
@@ -47,6 +55,7 @@ struct Session<'a> {
     api: Url,
     account: String,
     username: Option<String>,
+    upload: Url,
 }
 
 struct Failure(StatusCode, &'static str);
@@ -92,11 +101,20 @@ impl App {
             .as_str()
             .context("missing mail account")?
             .to_owned();
+        let upload = Url::parse(
+            session["uploadUrl"]
+                .as_str()
+                .context("mail server does not advertise an upload endpoint")?
+                .replace("{accountId}", &account)
+                .as_str(),
+        )?;
+        ensure!(upload.origin() == self.jmap.origin(), "unexpected upload origin");
         Ok(Session {
             app: self,
             api,
             account,
             username: session["username"].as_str().map(str::to_owned),
+            upload,
         })
     }
 }
@@ -173,7 +191,7 @@ async fn boundary(State(gateway): State<Arc<Gateway>>, mut req: Request, next: N
         )
         .into_response();
     }
-    let mut res = if matches!(req.uri().path(), "/api/mail" | "/api/send") {
+    let mut res = if matches!(req.uri().path(), "/api/mail" | "/api/send" | "/api/send/attachments") {
         if let Some(app) = gateway.app(req.headers()) {
             req.extensions_mut().insert(app);
             next.run(req).await
@@ -189,7 +207,7 @@ async fn boundary(State(gateway): State<Arc<Gateway>>, mut req: Request, next: N
         ("referrer-policy", "no-referrer"),
         (
             "content-security-policy",
-            "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'",
+            "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'",
         ),
     ] {
         res.headers_mut()
@@ -234,6 +252,28 @@ struct Draft {
     reply: String,
 }
 
+struct Attachment {
+    name: String,
+    media_type: String,
+    bytes: Vec<u8>,
+}
+
+fn media_type(value: Option<&str>) -> String {
+    let value = value.unwrap_or("application/octet-stream").trim();
+    let valid = value
+        .split_once('/')
+        .is_some_and(|(kind, subtype)| !kind.is_empty() && !subtype.is_empty()
+            && value.bytes().all(|b| b.is_ascii_alphanumeric() || b"!#$&^_.+-/".contains(&b)));
+    valid.then(|| value.to_ascii_lowercase())
+        .unwrap_or_else(|| "application/octet-stream".to_owned())
+}
+
+fn file_name(value: Option<&str>) -> Option<String> {
+    let name = value?.rsplit(['/', '\\']).next()?.trim();
+    (!name.is_empty() && name.len() <= 255 && !name.chars().any(char::is_control))
+        .then(|| name.to_owned())
+}
+
 fn address(x: &str) -> bool {
     let Some((user, domain)) = x.split_once('@') else {
         return false;
@@ -260,6 +300,14 @@ fn address(x: &str) -> bool {
 async fn send(
     Extension(app): Extension<Arc<App>>,
     Json(draft): Json<Draft>,
+) -> Result<Json<Value>, Failure> {
+    send_draft(app, draft, Vec::new()).await
+}
+
+async fn send_draft(
+    app: Arc<App>,
+    draft: Draft,
+    attachments: Vec<Attachment>,
 ) -> Result<Json<Value>, Failure> {
     let to = draft.to.trim();
     let valid_reply = draft.reply.is_empty()
@@ -289,8 +337,14 @@ async fn send(
     {
         return Err(Failure(
             StatusCode::FORBIDDEN,
-            "This mailbox can only send to its configured test recipients.",
+            "This recipient is not permitted by your organization’s sending policy.",
         ));
+    }
+    if attachments.len() > app.attachments.count
+        || attachments.iter().any(|a| a.bytes.len() > app.attachments.each_bytes)
+        || attachments.iter().map(|a| a.bytes.len()).sum::<usize>() > app.attachments.total_bytes
+    {
+        return Err(Failure(StatusCode::PAYLOAD_TOO_LARGE, "Attachment limit exceeded. Remove files or use smaller attachments."));
     }
     let result = async {
         let s = app.session().await?;
@@ -310,6 +364,21 @@ async fn send(
             email["inReplyTo"] = json!([draft.reply]);
             email["references"] = json!([draft.reply]);
         }
+        if !attachments.is_empty() {
+            let mut parts = vec![json!({"type":"text/plain","partId":"text"})];
+            for attachment in attachments {
+                let upload: Value = app.credential.apply(
+                    app.http.post(s.upload.clone())
+                        .header(header::CONTENT_TYPE, &attachment.media_type)
+                        .body(attachment.bytes),
+                    &app.email,
+                ).send().await?.error_for_status()?.json().await?;
+                let blob_id = upload["blobId"].as_str().context("attachment upload returned no blob id")?;
+                parts.push(json!({"type":attachment.media_type,"name":attachment.name,
+                    "disposition":"attachment","blobId":blob_id}));
+            }
+            email["bodyStructure"] = json!({"type":"multipart/mixed","subParts":parts});
+        }
         let out = s.call(json!([
             ["Email/set",{"accountId":s.account,"create":{"draft":email}},"d"],
             ["EmailSubmission/set",{"accountId":s.account,
@@ -322,6 +391,40 @@ async fn send(
         Ok(json!({"queued":true}))
     }.await;
     result.map(Json).map_err(Failure::backend)
+}
+
+async fn send_attachments(
+    Extension(app): Extension<Arc<App>>,
+    mut multipart: Multipart,
+) -> Result<Json<Value>, Failure> {
+    let mut to = None;
+    let mut subject = None;
+    let mut text = None;
+    let mut reply = None;
+    let mut attachments = Vec::new();
+    while let Some(field) = multipart.next_field().await.map_err(|_| Failure(StatusCode::BAD_REQUEST, "Could not read the message form."))? {
+        let name = field.name().unwrap_or_default().to_owned();
+        match name.as_str() {
+            "to" | "subject" | "text" | "reply" => {
+                let value = field.text().await.map_err(|_| Failure(StatusCode::BAD_REQUEST, "Could not read the message form."))?;
+                let slot = match name.as_str() { "to" => &mut to, "subject" => &mut subject, "text" => &mut text, _ => &mut reply };
+                if slot.replace(value).is_some() { return Err(Failure(StatusCode::BAD_REQUEST, "Message form contains duplicate fields.")); }
+            }
+            "attachments" => {
+                let name = file_name(field.file_name()).ok_or(Failure(StatusCode::BAD_REQUEST, "Each attachment needs a safe file name."))?;
+                let media_type = media_type(field.content_type().map(|value| value.as_ref()));
+                let bytes = field.bytes().await.map_err(|_| Failure(StatusCode::BAD_REQUEST, "Could not read an attachment."))?.to_vec();
+                attachments.push(Attachment { name, media_type, bytes });
+            }
+            _ => return Err(Failure(StatusCode::BAD_REQUEST, "Message form contains an unsupported field.")),
+        }
+    }
+    send_draft(app, Draft {
+        to: to.ok_or(Failure(StatusCode::BAD_REQUEST, "Enter a recipient address."))?,
+        subject: subject.ok_or(Failure(StatusCode::BAD_REQUEST, "Enter a subject."))?,
+        text: text.ok_or(Failure(StatusCode::BAD_REQUEST, "Enter a message."))?,
+        reply: reply.unwrap_or_default(),
+    }, attachments).await
 }
 
 #[tokio::main]
@@ -342,6 +445,14 @@ async fn main() -> Result<()> {
             || (allowed == ["*"] && env::var_os("MAIL_PUBLIC_ORIGIN").is_some()),
         "invalid MAIL_ALLOWED_TO list"
     );
+    let attachment_limits = AttachmentLimits {
+        count: env::var("MAIL_MAX_ATTACHMENTS").unwrap_or_else(|_| "10".into()).parse()?,
+        each_bytes: env::var("MAIL_MAX_ATTACHMENT_BYTES").unwrap_or_else(|_| "10485760".into()).parse()?,
+        total_bytes: env::var("MAIL_MAX_TOTAL_ATTACHMENT_BYTES").unwrap_or_else(|_| "26214400".into()).parse()?,
+    };
+    ensure!(attachment_limits.count > 0 && attachment_limits.each_bytes > 0
+        && attachment_limits.total_bytes >= attachment_limits.each_bytes,
+        "invalid attachment limits");
     let mut jmap = Url::parse(&env::var("MAIL_JMAP").context("set MAIL_JMAP")?)?;
     ensure!(
         jmap.username().is_empty()
@@ -363,7 +474,7 @@ async fn main() -> Result<()> {
         http = http.add_root_certificate(root);
     }
     let http = http.build()?;
-    let gateway = Arc::new(Gateway::from_env(http, jmap, host.clone(), allowed)?);
+    let gateway = Arc::new(Gateway::from_env(http, jmap, host.clone(), allowed, attachment_limits)?);
     let weak = Arc::downgrade(&gateway);
     tokio::spawn(async move {
         loop {
@@ -390,13 +501,32 @@ async fn main() -> Result<()> {
                 )
             }),
         )
+        .route(
+            "/assets/sovereign-mail-logo.png",
+            get(async move || {
+                (
+                    [(axum::http::header::CONTENT_TYPE, "image/png")],
+                    include_bytes!("../web/assets/sovereign-mail-logo.png").as_slice(),
+                )
+            }),
+        )
+        .route(
+            "/assets/sovereign-mail-favicon.png",
+            get(async move || {
+                (
+                    [(axum::http::header::CONTENT_TYPE, "image/png")],
+                    include_bytes!("../web/assets/sovereign-mail-favicon.png").as_slice(),
+                )
+            }),
+        )
         .route("/api/mail", get(inbox))
         .route("/api/send", post(send))
+        .route("/api/send/attachments", post(send_attachments))
         .route("/api/login", post(tenant::login))
         .route("/api/logout", post(tenant::logout))
         .route("/api/oauth/start", post(oauth::start))
         .route("/oauth/callback", get(oauth::callback))
-        .layer(DefaultBodyLimit::max(32_768))
+        .layer(DefaultBodyLimit::max(attachment_limits.total_bytes.saturating_add(1_048_576)))
         .layer(middleware::from_fn_with_state(gateway.clone(), boundary))
         .with_state(gateway);
     let listen = tokio::net::TcpListener::bind(&host).await?;

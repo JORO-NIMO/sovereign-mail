@@ -280,6 +280,7 @@ pub async fn callback(
         email: String::new(),
         credential: Credential::Bearer(Zeroizing::new(token.access_token)),
         allowed: g.allowed.clone(),
+        attachments: g.attachments,
     };
     let domain = g.domain.as_deref().ok_or_else(reject)?;
     app.email = mailbox_address(&app, domain)
