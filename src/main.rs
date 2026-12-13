@@ -108,7 +108,10 @@ impl App {
                 .replace("{accountId}", &account)
                 .as_str(),
         )?;
-        ensure!(upload.origin() == self.jmap.origin(), "unexpected upload origin");
+        ensure!(
+            upload.origin() == self.jmap.origin(),
+            "unexpected upload origin"
+        );
         Ok(Session {
             app: self,
             api,
@@ -191,7 +194,10 @@ async fn boundary(State(gateway): State<Arc<Gateway>>, mut req: Request, next: N
         )
         .into_response();
     }
-    let mut res = if matches!(req.uri().path(), "/api/mail" | "/api/send" | "/api/send/attachments") {
+    let mut res = if matches!(
+        req.uri().path(),
+        "/api/mail" | "/api/send" | "/api/send/attachments"
+    ) {
         if let Some(app) = gateway.app(req.headers()) {
             req.extensions_mut().insert(app);
             next.run(req).await
@@ -229,6 +235,7 @@ async fn inbox(Extension(app): Extension<Arc<App>>) -> Result<Json<Value>, Failu
         let s = app.session().await?;
         let roles = s.roles().await?;
         let inbox = role(&roles, "inbox")?;
+        let junk = role(&roles, "junk")?;
         let sent = role(&roles, "sent")?;
         let query = |id, cid| json!(["Email/query", {"accountId":s.account,"filter":{"inMailbox":id},
                     "sort":[{"property":"receivedAt","isAscending":false}],"limit":25}, cid]);
@@ -236,8 +243,13 @@ async fn inbox(Extension(app): Extension<Arc<App>>) -> Result<Json<Value>, Failu
             "#ids":{"resultOf":qid,"name":"Email/query","path":"/ids"},
             "properties":["id","from","to","subject","receivedAt","preview","messageId","inReplyTo","textBody","bodyValues","keywords"],
             "fetchTextBodyValues":true,"maxBodyValueBytes":32768},cid]);
-        let out = s.call(json!([query(inbox,"iq"),get_mail("iq","ig"),query(sent,"sq"),get_mail("sq","sg")]),false).await?;
+        let out = s.call(json!([
+            query(inbox,"iq"), get_mail("iq","ig"),
+            query(junk,"jq"), get_mail("jq","jg"),
+            query(sent,"sq"), get_mail("sq","sg")
+        ]),false).await?;
         Ok(json!({"email":app.email,"inbox":method(&out,"ig","Email/get")?["list"],
+                  "junk":method(&out,"jg","Email/get")?["list"],
                   "sent":method(&out,"sg","Email/get")?["list"]}))
     }.await;
     res.map(Json).map_err(Failure::backend)
@@ -260,11 +272,15 @@ struct Attachment {
 
 fn media_type(value: Option<&str>) -> String {
     let value = value.unwrap_or("application/octet-stream").trim();
-    let valid = value
-        .split_once('/')
-        .is_some_and(|(kind, subtype)| !kind.is_empty() && !subtype.is_empty()
-            && value.bytes().all(|b| b.is_ascii_alphanumeric() || b"!#$&^_.+-/".contains(&b)));
-    valid.then(|| value.to_ascii_lowercase())
+    let valid = value.split_once('/').is_some_and(|(kind, subtype)| {
+        !kind.is_empty()
+            && !subtype.is_empty()
+            && value
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"!#$&^_.+-/".contains(&b))
+    });
+    valid
+        .then(|| value.to_ascii_lowercase())
         .unwrap_or_else(|| "application/octet-stream".to_owned())
 }
 
@@ -341,10 +357,15 @@ async fn send_draft(
         ));
     }
     if attachments.len() > app.attachments.count
-        || attachments.iter().any(|a| a.bytes.len() > app.attachments.each_bytes)
+        || attachments
+            .iter()
+            .any(|a| a.bytes.len() > app.attachments.each_bytes)
         || attachments.iter().map(|a| a.bytes.len()).sum::<usize>() > app.attachments.total_bytes
     {
-        return Err(Failure(StatusCode::PAYLOAD_TOO_LARGE, "Attachment limit exceeded. Remove files or use smaller attachments."));
+        return Err(Failure(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "Attachment limit exceeded. Remove files or use smaller attachments.",
+        ));
     }
     let result = async {
         let s = app.session().await?;
@@ -402,29 +423,69 @@ async fn send_attachments(
     let mut text = None;
     let mut reply = None;
     let mut attachments = Vec::new();
-    while let Some(field) = multipart.next_field().await.map_err(|_| Failure(StatusCode::BAD_REQUEST, "Could not read the message form."))? {
+    while let Some(field) = multipart
+        .next_field()
+        .await
+        .map_err(|_| Failure(StatusCode::BAD_REQUEST, "Could not read the message form."))?
+    {
         let name = field.name().unwrap_or_default().to_owned();
         match name.as_str() {
             "to" | "subject" | "text" | "reply" => {
-                let value = field.text().await.map_err(|_| Failure(StatusCode::BAD_REQUEST, "Could not read the message form."))?;
-                let slot = match name.as_str() { "to" => &mut to, "subject" => &mut subject, "text" => &mut text, _ => &mut reply };
-                if slot.replace(value).is_some() { return Err(Failure(StatusCode::BAD_REQUEST, "Message form contains duplicate fields.")); }
+                let value = field.text().await.map_err(|_| {
+                    Failure(StatusCode::BAD_REQUEST, "Could not read the message form.")
+                })?;
+                let slot = match name.as_str() {
+                    "to" => &mut to,
+                    "subject" => &mut subject,
+                    "text" => &mut text,
+                    _ => &mut reply,
+                };
+                if slot.replace(value).is_some() {
+                    return Err(Failure(
+                        StatusCode::BAD_REQUEST,
+                        "Message form contains duplicate fields.",
+                    ));
+                }
             }
             "attachments" => {
-                let name = file_name(field.file_name()).ok_or(Failure(StatusCode::BAD_REQUEST, "Each attachment needs a safe file name."))?;
+                let name = file_name(field.file_name()).ok_or(Failure(
+                    StatusCode::BAD_REQUEST,
+                    "Each attachment needs a safe file name.",
+                ))?;
                 let media_type = media_type(field.content_type().map(|value| value.as_ref()));
-                let bytes = field.bytes().await.map_err(|_| Failure(StatusCode::BAD_REQUEST, "Could not read an attachment."))?.to_vec();
-                attachments.push(Attachment { name, media_type, bytes });
+                let bytes = field
+                    .bytes()
+                    .await
+                    .map_err(|_| Failure(StatusCode::BAD_REQUEST, "Could not read an attachment."))?
+                    .to_vec();
+                attachments.push(Attachment {
+                    name,
+                    media_type,
+                    bytes,
+                });
             }
-            _ => return Err(Failure(StatusCode::BAD_REQUEST, "Message form contains an unsupported field.")),
+            _ => {
+                return Err(Failure(
+                    StatusCode::BAD_REQUEST,
+                    "Message form contains an unsupported field.",
+                ));
+            }
         }
     }
-    send_draft(app, Draft {
-        to: to.ok_or(Failure(StatusCode::BAD_REQUEST, "Enter a recipient address."))?,
-        subject: subject.ok_or(Failure(StatusCode::BAD_REQUEST, "Enter a subject."))?,
-        text: text.ok_or(Failure(StatusCode::BAD_REQUEST, "Enter a message."))?,
-        reply: reply.unwrap_or_default(),
-    }, attachments).await
+    send_draft(
+        app,
+        Draft {
+            to: to.ok_or(Failure(
+                StatusCode::BAD_REQUEST,
+                "Enter a recipient address.",
+            ))?,
+            subject: subject.ok_or(Failure(StatusCode::BAD_REQUEST, "Enter a subject."))?,
+            text: text.ok_or(Failure(StatusCode::BAD_REQUEST, "Enter a message."))?,
+            reply: reply.unwrap_or_default(),
+        },
+        attachments,
+    )
+    .await
 }
 
 #[tokio::main]
@@ -446,13 +507,22 @@ async fn main() -> Result<()> {
         "invalid MAIL_ALLOWED_TO list"
     );
     let attachment_limits = AttachmentLimits {
-        count: env::var("MAIL_MAX_ATTACHMENTS").unwrap_or_else(|_| "10".into()).parse()?,
-        each_bytes: env::var("MAIL_MAX_ATTACHMENT_BYTES").unwrap_or_else(|_| "10485760".into()).parse()?,
-        total_bytes: env::var("MAIL_MAX_TOTAL_ATTACHMENT_BYTES").unwrap_or_else(|_| "26214400".into()).parse()?,
+        count: env::var("MAIL_MAX_ATTACHMENTS")
+            .unwrap_or_else(|_| "10".into())
+            .parse()?,
+        each_bytes: env::var("MAIL_MAX_ATTACHMENT_BYTES")
+            .unwrap_or_else(|_| "10485760".into())
+            .parse()?,
+        total_bytes: env::var("MAIL_MAX_TOTAL_ATTACHMENT_BYTES")
+            .unwrap_or_else(|_| "26214400".into())
+            .parse()?,
     };
-    ensure!(attachment_limits.count > 0 && attachment_limits.each_bytes > 0
-        && attachment_limits.total_bytes >= attachment_limits.each_bytes,
-        "invalid attachment limits");
+    ensure!(
+        attachment_limits.count > 0
+            && attachment_limits.each_bytes > 0
+            && attachment_limits.total_bytes >= attachment_limits.each_bytes,
+        "invalid attachment limits"
+    );
     let mut jmap = Url::parse(&env::var("MAIL_JMAP").context("set MAIL_JMAP")?)?;
     ensure!(
         jmap.username().is_empty()
@@ -474,7 +544,13 @@ async fn main() -> Result<()> {
         http = http.add_root_certificate(root);
     }
     let http = http.build()?;
-    let gateway = Arc::new(Gateway::from_env(http, jmap, host.clone(), allowed, attachment_limits)?);
+    let gateway = Arc::new(Gateway::from_env(
+        http,
+        jmap,
+        host.clone(),
+        allowed,
+        attachment_limits,
+    )?);
     let weak = Arc::downgrade(&gateway);
     tokio::spawn(async move {
         loop {
@@ -526,7 +602,9 @@ async fn main() -> Result<()> {
         .route("/api/logout", post(tenant::logout))
         .route("/api/oauth/start", post(oauth::start))
         .route("/oauth/callback", get(oauth::callback))
-        .layer(DefaultBodyLimit::max(attachment_limits.total_bytes.saturating_add(1_048_576)))
+        .layer(DefaultBodyLimit::max(
+            attachment_limits.total_bytes.saturating_add(1_048_576),
+        ))
         .layer(middleware::from_fn_with_state(gateway.clone(), boundary))
         .with_state(gateway);
     let listen = tokio::net::TcpListener::bind(&host).await?;

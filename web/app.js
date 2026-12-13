@@ -12,7 +12,7 @@ if (signinMode==='oauth') {
 }
 const messages = byId('messages'), reader = byId('reader'), status = byId('status');
 const modal = byId('draft'), form = byId('form'), field = name => form.elements.namedItem(name);
-let data = {inbox:[], sent:[]}, folder = 'inbox', selection = null, loadNumber = 0;
+let data = {inbox:[], junk:[], sent:[]}, folder = 'inbox', selection = null, loadNumber = 0;
 const defaultReader = [...reader.childNodes].map(n => n.cloneNode(true));
 function element(tag, value, className) {
   const node=document.createElement(tag); node.textContent=value;
@@ -20,7 +20,7 @@ function element(tag, value, className) {
   return node;
 }
 function toast(text) { status.textContent=text; status.hidden=!text; }
-const party = m => (folder==='inbox'?m.from:m.to)?.[0]?.email || 'Unknown';
+const party = m => ((folder==='inbox'||folder==='junk')?m.from:m.to)?.[0]?.email || 'Unknown';
 function show(item) {
   selection=item?.id || null;
   if (!item) { reader.className='empty'; reader.replaceChildren(...defaultReader.map(n=>n.cloneNode(true))); return; }
@@ -30,15 +30,15 @@ function show(item) {
   reader.replaceChildren(element('h2',item.subject||'(No subject)'),
     element('p',(folder==='sent'?'To ':'From ')+party(item)+' · '+new Date(item.receivedAt).toLocaleString(),'meta'),
     element('p',body||item.preview||'No plain-text message.','body'));
-  if (folder==='inbox' && item.from?.[0]?.email && item.messageId?.[0]) {
+  if ((folder==='inbox'||folder==='junk') && item.from?.[0]?.email && item.messageId?.[0]) {
     const reply=element('button','Reply','quiet'); reply.onclick=()=>compose(item); reader.append(reply);
   }
   for(const row of messages.children) if(row.dataset.id) row.setAttribute('aria-current',String(row.dataset.id===selection));
 }
 function draw() {
   const rows=data[folder];
-  byId('folder').textContent=folder==='inbox'?'Inbox':'Sent';
-  for(const key of ['inbox','sent']) byId(key).setAttribute('aria-pressed',String(key===folder));
+  byId('folder').textContent=folder==='inbox'?'Inbox':folder==='junk'?'Junk':'Sent';
+  for(const key of ['inbox','junk','sent']) byId(key).setAttribute('aria-pressed',String(key===folder));
   messages.replaceChildren(...rows.map(item=>{
     const row=element('button','','row'); row.dataset.id=item.id;
     row.append(element('b',party(item)),element('small',item.subject||'(No subject)'),element('span',item.preview||''));
@@ -48,7 +48,7 @@ function draw() {
   show(rows.find(item=>item.id===selection));
 }
 function requestSignIn() {
-  data={inbox:[],sent:[]}; selection=null; folder='inbox'; draw();
+  data={inbox:[],junk:[],sent:[]}; selection=null; folder='inbox'; draw();
   byId('account').textContent='Not signed in'; byId('count').textContent='';
   byId('logout').hidden=true; toast('');
   if (modal.open) modal.close();
@@ -77,7 +77,7 @@ function compose(item) {
 byId('compose').onclick=()=>compose();
 byId('close').onclick=()=>modal.close();
 byId('refresh').onclick=()=>load();
-for(const key of ['inbox','sent']) byId(key).onclick=()=>{folder=key;selection=null;draw();load();};
+for(const key of ['inbox','junk','sent']) byId(key).onclick=()=>{folder=key;selection=null;draw();load();};
 form.addEventListener('submit',async e=>{
   e.preventDefault(); const send=byId('send'), output=byId('draft-status');
   send.disabled=true; byId('close').disabled=true; output.textContent='Submitting to Stalwart…';
@@ -89,7 +89,7 @@ form.addEventListener('submit',async e=>{
     if (response.status===401 && interactive) { requestSignIn(); return; }
     const result=await response.json();
     if(!response.ok||!result.queued)throw new Error(result.error||'Stalwart did not confirm submission.');
-    modal.close(); toast('Queued by Stalwart. Delivery is not yet confirmed.'); load(false);
+    modal.close(); toast('Submitted to your mail server. Recipient-server delivery is being confirmed.'); load(false);
   } catch(err){output.textContent=err.message||'Could not submit the message.';}
   finally{send.disabled=false;byId('close').disabled=false;}
 });

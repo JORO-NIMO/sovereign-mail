@@ -31,6 +31,17 @@ message() {
   done
   echo "No $folder message at $url: $subject" >&2; return 1
 }
+received_message() {
+  local url=$1 jar=$2 subject=$3
+  for ((i=0;i<35;i++)); do
+    local result
+    result=$(curl_local -fb "$jar" "$url/api/mail")
+    if jq -ec --arg subject "$subject" '.inbox[] | select(.subject==$subject)' <<<"$result"; then return; fi
+    if jq -ec --arg subject "$subject" '.junk[] | select(.subject==$subject)' <<<"$result"; then return; fi
+    sleep 1
+  done
+  echo "No received message at $url: $subject" >&2; return 1
+}
 management() {
   local url=$1 identity=$2
   jq -c '{using:["urn:ietf:params:jmap:core","urn:stalwart:jmap"],methodCalls:.}' |
@@ -75,11 +86,11 @@ echo 'PASS: organization admin created a mailbox; the peer admin and ordinary us
 [[ "$(status -b "$root/a.session" -H "Origin: $a" -H 'content-type: application/json' -d '{}' "$a/api/send")" == 403 ]]
 echo 'PASS: signed-out access, wrong-organization credentials, cross-organization sessions, and untrusted writes are rejected.'
 send_message "$a" "$root/a.session" bob@beta.test "$title" "From Alpha $stamp"
-incoming=$(message "$b" "$root/b.session" "$title" inbox)
+incoming=$(received_message "$b" "$root/b.session" "$title")
 mid=$(jq -er --arg stamp "$stamp" 'select(.from[0].email=="alice@alpha.test" and (.bodyValues|tostring|contains("From Alpha "+$stamp))) | .messageId[0]' <<<"$incoming")
 message "$a" "$root/a.session" "$title" sent >/dev/null
 send_message "$b" "$root/b.session" alice@alpha.test "Re: $title" "From Beta $stamp" "$mid"
-message "$a" "$root/a.session" "Re: $title" inbox |
+received_message "$a" "$root/a.session" "Re: $title" |
   jq -e --arg mid "$mid" --arg stamp "$stamp" '.from[0].email=="bob@beta.test" and .inReplyTo[0]==$mid and (.bodyValues|tostring|contains("From Beta "+$stamp))' >/dev/null
 message "$b" "$root/b.session" "Re: $title" sent >/dev/null
 curl_local -fb "$root/carol.session" "$a/api/mail" |

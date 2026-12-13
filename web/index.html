@@ -5,7 +5,7 @@
 <link rel="stylesheet" href="/app.css"><script defer src="/app.js"></script></head>
 <body><main><aside><header><img class="brand-logo" src="/assets/sovereign-mail-logo.png" alt=""><div><strong>Sovereign Mail</strong><small>YOUR MAIL. YOUR CONTROL.</small></div></header>
 <button class="primary" id="compose">＋ Compose</button>
-<nav aria-label="Mail folders"><button id="inbox" aria-pressed="true">Inbox <span id="count"></span></button><button id="sent" aria-pressed="false">Sent</button></nav>
+<nav aria-label="Mail folders"><button id="inbox" aria-pressed="true">Inbox <span id="count"></span></button><button id="junk" aria-pressed="false">Junk</button><button id="sent" aria-pressed="false">Sent</button></nav>
 <footer><span class="dot"></span><span id="account">Connecting…</span></footer><button id="logout" class="quiet" hidden>Sign out</button></aside>
 <section class="list" aria-labelledby="folder"><div class="top"><h1 id="folder">Inbox</h1><button id="refresh" class="quiet">Refresh</button></div><div id="messages"></div></section>
 <section class="reading" aria-label="Message"><div id="reader" class="empty"><span class="mark">✉</span><h2>Select a message</h2><p>Choose an email from the list to read or reply.</p></div></section></main>
