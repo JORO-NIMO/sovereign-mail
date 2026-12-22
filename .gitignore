@@ -12,3 +12,10 @@
 *.session
 /deploy/gateway.env
 /deploy/compose.env
+
+# wrangler files
+.wrangler
+.dev.vars*
+!.dev.vars.example
+
+/site/downloads/*.exe

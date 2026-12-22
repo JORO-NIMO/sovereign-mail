@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Sovereign Mail — Self-Hosted Organization Email Gateway for Stalwart</title>
-  <meta name="description" content="Zero-database Rust webmail gateway for Stalwart Mail Server. Self-host on your own VPS with OAuth 2.1 PKCE, full JMAP mail, admin panel, and real internet SMTP.">
+  <meta name="description" content="Zero-database Rust webmail gateway for Stalwart Mail Server. Self-host on your own VPS with OAuth 2.1 PKCE, full JMAP mail, delegated admin panel, and real internet SMTP.">
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
@@ -16,10 +16,9 @@
       </a>
       <nav class="nav-links" aria-label="Primary">
         <a href="#features">Features</a>
-        <a href="#architecture">Architecture</a>
-        <a href="#deploy">VPS Deploy</a>
+        <a href="#deploy">VPS Setup</a>
         <a href="#policies">Org Rules</a>
-        <a href="#desktop">Single EXE</a>
+        <a href="#download">Download EXE</a>
         <a href="https://github.com/JORO-NIMO/sovereign-mail" class="btn-sm" target="_blank" rel="noopener">GitHub</a>
       </nav>
     </div>
@@ -28,30 +27,31 @@
   <main id="top">
     <section class="hero">
       <div class="container">
-        <p class="eyebrow">SELF-HOSTED · ZERO-DATABASE · RUST + STALWART</p>
+        <p class="eyebrow">PROJECT 4 · SELF-HOSTED · ZERO-DATABASE · RUST + STALWART</p>
         <h1>Your Mail. Your Domain. Your Server.</h1>
         <p class="lead">
-          Sovereign Mail is a lightweight Rust webmail gateway for <strong>Stalwart Mail Server</strong>.
-          Every organization runs its own isolated stack on its own VPS—no shared database, no third-party mail APIs,
-          and full real-internet SMTP delivery across the globe.
+          Sovereign Mail is an open-source, zero-database Rust webmail gateway for <strong>Stalwart Mail Server</strong>.
+          Every organization deploys its own isolated mail stack on its own Linux VPS—with its own domain, encryption keys,
+          and rules—and exchanges real internet email worldwide over standard SMTP/STARTTLS.
         </p>
         <div class="hero-actions">
-          <a href="#deploy" class="btn primary">Deploy on Your VPS (4 Steps)</a>
-          <a href="https://github.com/JORO-NIMO/sovereign-mail" class="btn ghost" target="_blank" rel="noopener">View Source on GitHub</a>
+          <a href="#deploy" class="btn primary">Copy Server Setup Commands</a>
+          <a href="#download" class="btn ghost">Download Windows .EXE</a>
+          <a href="https://github.com/JORO-NIMO/sovereign-mail" class="btn ghost" target="_blank" rel="noopener">GitHub Repository</a>
         </div>
         <div class="hero-stats">
-          <div><strong>1 Binary</strong><span>Rust + embedded HTML/CSS/JS</span></div>
+          <div><strong>1 Executable</strong><span>Rust + embedded HTML/CSS/JS</span></div>
           <div><strong>OAuth 2.1 + PKCE</strong><span>Gateway never sees passwords</span></div>
-          <div><strong>Plain-Text First</strong><span>Zero HTML email / tracker rendering</span></div>
-          <div><strong>Real SMTP / JMAP</strong><span>Talks to Gmail, Outlook &amp; peers</span></div>
+          <div><strong>Delegated Admin Panel</strong><span>Add/suspend/delete users &amp; moderate queue</span></div>
+          <div><strong>Real Internet SMTP</strong><span>Talks to Gmail, Outlook &amp; peer servers</span></div>
         </div>
       </div>
     </section>
 
     <section id="features" class="section">
       <div class="container">
-        <h2>Everything an Organization Needs</h2>
-        <p class="section-sub">Built for real daily operations—from everyday mail to delivery debugging and user administration.</p>
+        <h2>Built for Real Organization Mail</h2>
+        <p class="section-sub">Clean, fast, plain-text-first webmail with full operational diagnostics and per-organization governance.</p>
         <div class="grid">
           <article class="card">
             <h3>Full JMAP Webmail</h3>
@@ -59,7 +59,7 @@
           </article>
           <article class="card">
             <h3>Delegated Admin Panel</h3>
-            <p>Authorized Stalwart admins can create users, suspend or re-enable accounts, reset passwords, delete mailboxes, cancel queued messages, toggle directory autocomplete, and inspect recent gateway audit events—without storing any admin secret in the gateway.</p>
+            <p>Authorized Stalwart admins can create mailboxes, suspend or re-enable accounts, reset passwords, delete users, cancel queued messages, toggle directory autocomplete, and inspect recent gateway audit events—without storing any admin secret in the gateway.</p>
           </article>
           <article class="card">
             <h3>Delivery &amp; Security Inspector</h3>
@@ -75,85 +75,85 @@
           </article>
           <article class="card">
             <h3>Hardened Edge &amp; Sessions</h3>
-            <p>In-memory sessions with sliding idle timeout, per-session CSRF tokens, <code>__Host-</code> Secure/HttpOnly/SameSite=Strict cookies, strict CSP headers, and structured JSON audit logs.</p>
+            <p>In-memory sessions with configurable sliding idle timeout, per-session CSRF tokens, <code>__Host-</code> Secure/HttpOnly/SameSite=Strict cookies, strict CSP headers, and structured JSON audit logs.</p>
           </article>
         </div>
       </div>
     </section>
 
-    <section id="architecture" class="section alt">
+    <section id="deploy" class="section alt">
       <div class="container">
-        <h2>How Self-Hosting &amp; Far-Distance Mail Work</h2>
-        <p class="section-sub">Each organization deploys its own independent stack. Servers communicate directly over standard internet SMTP/STARTTLS—zero shared infrastructure.</p>
-        <div class="arch-box">
-          <pre>
-  Staff PCs / Phones (Anywhere)
-         │  HTTPS (443)
-         ▼
-  ┌──────────────────────────────────────────────────────────┐
-  │  Organization VPS (e.g. acme.org)                        │
-  │                                                          │
-  │  Caddy (Auto Let's Encrypt TLS)                          │
-  │   ├── webmail.acme.org ──► Sovereign Mail Rust Gateway   │
-  │   │                        (Loopback 127.0.0.1:8081)     │
-  │   └── mail.acme.org    ──► Stalwart Mail Server          │
-  │                            (RocksDB, JMAP, OAuth, SMTP)  │
-  └──────────────────────────┬───────────────────────────────┘
-                             │  Direct Internet SMTP / STARTTLS (TCP 25)
-                             ▼
-            Other Sovereign Mail Servers, Gmail, Outlook, Proton
-          </pre>
-        </div>
-      </div>
-    </section>
+        <h2>Ready-to-Copy VPS Setup (4 Steps)</h2>
+        <p class="section-sub">
+          Deploy on any Ubuntu LTS or Debian stable VPS with Docker Compose v2, a domain or subdomain you control,
+          static IPv4 with Reverse DNS (PTR), and unblocked TCP port 25. Replace <code>acme.org</code> with your domain.
+        </p>
 
-    <section id="deploy" class="section">
-      <div class="container">
-        <h2>Deploy on Any Linux VPS in 4 Steps</h2>
-        <p class="section-sub">Requires Ubuntu LTS or Debian stable, Docker Compose v2, a root domain or subdomain you control, static IPv4 with PTR, and unblocked TCP port 25.</p>
         <div class="steps">
           <div class="step">
             <span class="step-num">1</span>
             <div>
-              <h3>Clone &amp; Generate Production Config</h3>
-              <pre><code>git clone https://github.com/JORO-NIMO/sovereign-mail.git
+              <div class="step-head">
+                <h3>Clone &amp; Launch Production Stack (Stalwart + Caddy + Gateway)</h3>
+                <button class="copy-btn" type="button" data-copy="cmd-1">Copy</button>
+              </div>
+              <pre><code id="cmd-1">git clone https://github.com/JORO-NIMO/sovereign-mail.git
 cd sovereign-mail
-bash deploy/install.sh --domain acme.org --org-name "Acme Mail" --up</code></pre>
+bash deploy/install.sh \
+  --domain acme.org \
+  --org-name "Acme Corp Mail" \
+  --allowed-to "*" \
+  --session-minutes 20 \
+  --up</code></pre>
             </div>
           </div>
+
           <div class="step">
             <span class="step-num">2</span>
             <div>
-              <h3>Publish DNS &amp; Reverse DNS (PTR)</h3>
-              <p>Add the exact <code>A</code>, <code>MX</code>, <code>SPF</code>, and <code>DMARC</code> records printed to <code>deploy/live/dns-records.txt</code>, and set your VPS PTR record to <code>mail.acme.org</code>. On Cloudflare DNS, keep <code>mail.acme.org</code> as <strong>DNS Only (grey cloud)</strong>.</p>
+              <div class="step-head">
+                <h3>Publish DNS &amp; Reverse DNS (PTR)</h3>
+                <button class="copy-btn" type="button" data-copy="cmd-2">Copy</button>
+              </div>
+              <pre><code id="cmd-2">cat deploy/live/dns-records.txt</code></pre>
+              <p>Add the printed <code>A</code>, <code>MX</code>, <code>SPF</code>, and <code>DMARC</code> records at your DNS provider, and set your VPS PTR record to <code>mail.acme.org</code>. On Cloudflare DNS, keep <code>mail.acme.org</code> as <strong>DNS Only (grey cloud)</strong>.</p>
             </div>
           </div>
+
           <div class="step">
             <span class="step-num">3</span>
             <div>
-              <h3>Bootstrap Domain, OAuth Client, DKIM &amp; First User</h3>
-              <pre><code>bash deploy/bootstrap-org.sh \
-  --admin-password "&lt;stalwart-admin-password&gt;" \
-  --user alice --user-name "Alice"</code></pre>
-              <p>Publish the printed DKIM TXT record in your DNS zone.</p>
+              <div class="step-head">
+                <h3>Bootstrap Domain, OAuth 2.1 PKCE Client, DKIM &amp; First User</h3>
+                <button class="copy-btn" type="button" data-copy="cmd-3">Copy</button>
+              </div>
+              <pre><code id="cmd-3">bash deploy/bootstrap-org.sh \
+  --admin-password "REPLACE_WITH_STALWART_ADMIN_PASS" \
+  --user alice \
+  --user-name "Alice"</code></pre>
+              <p>Publish the printed <strong>DKIM TXT record</strong> in your DNS zone.</p>
             </div>
           </div>
+
           <div class="step">
             <span class="step-num">4</span>
             <div>
-              <h3>Verify Live DNS, TLS &amp; Port 25</h3>
-              <pre><code>bash deploy/doctor.sh --domain acme.org</code></pre>
-              <p>Then open <code>https://webmail.acme.org</code> from any browser worldwide.</p>
+              <div class="step-head">
+                <h3>Verify Live DNS, PTR, Port 25, TLS &amp; Gateway Readiness</h3>
+                <button class="copy-btn" type="button" data-copy="cmd-4">Copy</button>
+              </div>
+              <pre><code id="cmd-4">bash deploy/doctor.sh --domain acme.org</code></pre>
+              <p>Once all checks pass, open <code>https://webmail.acme.org</code> from any PC or mobile browser worldwide.</p>
             </div>
           </div>
         </div>
       </div>
     </section>
 
-    <section id="policies" class="section alt">
+    <section id="policies" class="section">
       <div class="container">
-        <h2>Per-Organization Rules (<code>gateway.env</code>)</h2>
-        <p class="section-sub">Every self-hosted organization sets its own domain, branding, and security policies independently.</p>
+        <h2>Per-Organization Rules (<code>deploy/live/gateway.env</code>)</h2>
+        <p class="section-sub">Every self-hosted organization controls its own domain, branding, and security rules independently.</p>
         <table class="policy-table">
           <thead>
             <tr>
@@ -198,21 +198,33 @@ bash deploy/install.sh --domain acme.org --org-name "Acme Mail" --up</code></pre
       </div>
     </section>
 
-    <section id="desktop" class="section">
+    <section id="download" class="section alt">
       <div class="container">
-        <h2>Single Binary &amp; Desktop Mode (<code>.exe</code>)</h2>
+        <h2>Single-Binary Executable (<code>sovereign-mail.exe</code>)</h2>
         <p class="section-sub">
-          The entire Sovereign Mail webmail frontend (HTML, CSS, JS, logo, favicon) and Rust server are already compiled into
-          <strong>one single self-contained executable</strong> (<code>sovereign-mail</code> / <code>sovereign-mail.exe</code>) with zero runtime dependencies.
+          The entire webmail UI (HTML, CSS, JavaScript, and icons) and Rust JMAP gateway are compiled into
+          <strong>one self-contained executable</strong> with zero runtime dependencies.
         </p>
         <div class="grid two">
           <article class="card">
-            <h3>Desktop Launcher Mode (<code>--desktop</code>)</h3>
-            <p>Run <code>sovereign-mail.exe --desktop</code> on Windows, macOS, or Linux to start the local gateway and automatically open the webmail app in your default browser.</p>
+            <h3>Download Windows x64 Release</h3>
+            <p style="margin-bottom: 14px;">
+              Pre-built Windows 64-bit release binary of the Sovereign Mail gateway + embedded webmail UI.
+              Point it at your organization's Stalwart HTTPS JMAP server and run with <code>--desktop</code> to launch directly in your browser.
+            </p>
+            <a href="/downloads/sovereign-mail-windows-x64.exe" class="btn primary" download>Download sovereign-mail-windows-x64.exe</a>
           </article>
           <article class="card">
-            <h3>Why the Mail Server Still Lives on a VPS</h3>
-            <p>While the gateway + UI sit in one <code>.exe</code>, real internet SMTP requires a static IP, PTR record, and unblocked port 25—so Stalwart runs on your VPS while PCs connect over HTTPS (or via the local <code>.exe</code> pointed at your VPS's HTTPS JMAP URL).</p>
+            <div class="step-head">
+              <h3>Run Desktop Mode on Windows (PowerShell)</h3>
+              <button class="copy-btn" type="button" data-copy="cmd-win">Copy</button>
+            </div>
+            <pre><code id="cmd-win">$env:MAIL_WEB_PORT="8081"
+$env:MAIL_ORG_DOMAIN="acme.org"
+$env:MAIL_JMAP="https://mail.acme.org/jmap/session"
+$env:MAIL_ALLOWED_TO="*@acme.org"
+.\sovereign-mail-windows-x64.exe --desktop</code></pre>
+            <p style="margin-top: 8px;">Your mail server (Stalwart) still runs on your Linux VPS for static IP, PTR, and TCP/25 internet delivery.</p>
           </article>
         </div>
       </div>
@@ -221,9 +233,27 @@ bash deploy/install.sh --domain acme.org --org-name "Acme Mail" --up</code></pre
 
   <footer class="site-footer">
     <div class="container footer-inner">
-      <span>Sovereign Mail · Open-Source Rust Gateway for Stalwart</span>
+      <div class="footer-mission">
+        <strong>This is part of Project 4 — opensourcing office tools for data sovereignty.</strong>
+        <span>Sovereign Mail · Open-Source Rust Gateway for Stalwart</span>
+      </div>
       <a href="https://github.com/JORO-NIMO/sovereign-mail" target="_blank" rel="noopener">github.com/JORO-NIMO/sovereign-mail</a>
     </div>
   </footer>
+
+  <script>
+    for (const btn of document.querySelectorAll('.copy-btn')) {
+      btn.addEventListener('click', async () => {
+        const el = document.getElementById(btn.dataset.copy);
+        if (!el) return;
+        try {
+          await navigator.clipboard.writeText(el.textContent.trim());
+          const orig = btn.textContent;
+          btn.textContent = 'Copied!';
+          setTimeout(() => { btn.textContent = orig; }, 1600);
+        } catch {}
+      });
+    }
+  </script>
 </body>
 </html>

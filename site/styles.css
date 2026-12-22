@@ -297,6 +297,42 @@ td code {
   flex: 1;
 }
 
+.step-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.copy-btn {
+  flex: none;
+  cursor: pointer;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 7px;
+}
+
+.copy-btn:hover {
+  background: var(--blue-soft);
+  color: var(--blue);
+  border-color: #b7cef4;
+}
+
+.footer-mission {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.footer-mission strong {
+  color: var(--ink);
+}
+
 .step p {
   margin: 6px 0 0;
   color: var(--sub);
