@@ -3,228 +3,120 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Sovereign Mail — Self-Hosted Organization Email Gateway for Stalwart</title>
-  <meta name="description" content="Zero-database Rust webmail gateway for Stalwart Mail Server. Self-host on your own VPS with OAuth 2.1 PKCE, full JMAP mail, delegated admin panel, and real internet SMTP.">
+  <title>Sovereign Mail | Private Office Email You Own</title>
+  <meta name="description" content="Private, open-source email for organizations. Run it on your own server with your own domain, rules, and full data control.">
+  <link rel="icon" type="image/png" href="/assets/logo.png">
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
   <header class="nav">
     <div class="container nav-inner">
-      <a href="#top" class="brand">
-        <span class="brand-badge">SM</span>
+      <a href="/" class="brand">
+        <img src="/assets/logo.png" alt="Sovereign Mail logo" class="brand-logo">
         <span>Sovereign Mail</span>
       </a>
       <nav class="nav-links" aria-label="Primary">
-        <a href="#features">Features</a>
-        <a href="#deploy">VPS Setup</a>
-        <a href="#policies">Org Rules</a>
-        <a href="#download">Download EXE</a>
+        <a href="#why">Why It Matters</a>
+        <a href="#download">Download</a>
+        <a href="#open-source">Open Source</a>
+        <a href="/docs/">Docs &amp; Setup</a>
+        <a href="https://ugadocs.dev" target="_blank" rel="noopener">ugadocs.dev</a>
         <a href="https://github.com/JORO-NIMO/sovereign-mail" class="btn-sm" target="_blank" rel="noopener">GitHub</a>
       </nav>
     </div>
   </header>
 
-  <main id="top">
+  <main>
     <section class="hero">
       <div class="container">
-        <p class="eyebrow">PROJECT 4 · SELF-HOSTED · ZERO-DATABASE · RUST + STALWART</p>
-        <h1>Your Mail. Your Domain. Your Server.</h1>
+        <div class="hero-brand">Part of Project 4</div>
+        <h1>Email your organization actually owns.</h1>
         <p class="lead">
-          Sovereign Mail is an open-source, zero-database Rust webmail gateway for <strong>Stalwart Mail Server</strong>.
-          Every organization deploys its own isolated mail stack on its own Linux VPS—with its own domain, encryption keys,
-          and rules—and exchanges real internet email worldwide over standard SMTP/STARTTLS.
+          Run your own private mail service on your own server with your own domain name.
+          Send and receive real email anywhere in the world, without handing your messages to a third party.
         </p>
         <div class="hero-actions">
-          <a href="#deploy" class="btn primary">Copy Server Setup Commands</a>
-          <a href="#download" class="btn ghost">Download Windows .EXE</a>
-          <a href="https://github.com/JORO-NIMO/sovereign-mail" class="btn ghost" target="_blank" rel="noopener">GitHub Repository</a>
-        </div>
-        <div class="hero-stats">
-          <div><strong>1 Executable</strong><span>Rust + embedded HTML/CSS/JS</span></div>
-          <div><strong>OAuth 2.1 + PKCE</strong><span>Gateway never sees passwords</span></div>
-          <div><strong>Delegated Admin Panel</strong><span>Add/suspend/delete users &amp; moderate queue</span></div>
-          <div><strong>Real Internet SMTP</strong><span>Talks to Gmail, Outlook &amp; peer servers</span></div>
+          <a href="/docs/" class="btn primary">Server Setup &amp; Docs</a>
+          <a href="#download" class="btn ghost">Download Windows App</a>
+          <a href="https://ugadocs.dev" class="btn ghost" target="_blank" rel="noopener">Explore Project 4 at ugadocs.dev</a>
         </div>
       </div>
     </section>
 
-    <section id="features" class="section">
+    <section id="why" class="section">
       <div class="container">
-        <h2>Built for Real Organization Mail</h2>
-        <p class="section-sub">Clean, fast, plain-text-first webmail with full operational diagnostics and per-organization governance.</p>
+        <h2>Simple for staff. Full control for your organization.</h2>
+        <p class="section-sub">Tap any card to highlight it. Everything is built for calm, reliable daily office work.</p>
         <div class="grid">
-          <article class="card">
-            <h3>Full JMAP Webmail</h3>
-            <p>Standard &amp; nested custom folders, server-persisted drafts with attachments, Reply / Reply All / Forward (retaining server blobs), To / Cc / Bcc, multi-alias sender identities, bulk actions, and faceted search with pagination.</p>
+          <article class="card" tabindex="0">
+            <span class="card-tag">Ownership</span>
+            <h3>Your domain, your server</h3>
+            <p>Each organization runs its own private copy. No shared database and no outside company holding your mail.</p>
           </article>
-          <article class="card">
-            <h3>Delegated Admin Panel</h3>
-            <p>Authorized Stalwart admins can create mailboxes, suspend or re-enable accounts, reset passwords, delete users, cancel queued messages, toggle directory autocomplete, and inspect recent gateway audit events—without storing any admin secret in the gateway.</p>
+          <article class="card" tabindex="0">
+            <span class="card-tag">Real Mail</span>
+            <h3>Works across any distance</h3>
+            <p>Exchange real email with Gmail, Outlook, and other Sovereign Mail servers from any computer or phone.</p>
           </article>
-          <article class="card">
-            <h3>Delivery &amp; Security Inspector</h3>
-            <p>Per-recipient JMAP <code>EmailSubmission</code> status with raw remote SMTP replies (2xx / 4xx / 5xx), plus a message inspector showing SPF, DKIM, and DMARC verdicts, <code>Received</code> hops, and full JMAP conversation threads.</p>
+          <article class="card" tabindex="0">
+            <span class="card-tag">Admin Control</span>
+            <h3>Manage your own team</h3>
+            <p>Admins can add accounts, suspend or remove users, reset passwords, and review activity right inside the app.</p>
           </article>
-          <article class="card">
-            <h3>Directory Autocomplete</h3>
-            <p>Compose autocomplete queries your organization's Stalwart directory (<code>Principal/query</code>), address books (<code>ContactCard/query</code>), and recent correspondents automatically.</p>
+          <article class="card" tabindex="0">
+            <span class="card-tag">Safety</span>
+            <h3>Clean, safe reading</h3>
+            <p>Passwords are never stored by the web app. Tracking images and risky HTML emails are blocked by default.</p>
           </article>
-          <article class="card">
-            <h3>Strict Plain-Text Safety</h3>
-            <p>Untrusted HTML emails and remote tracking pixels never render in the browser. HTML-only incoming mail is stripped to clean plain text server-side, and attachments download with <code>Content-Disposition: attachment</code> + <code>nosniff</code>.</p>
+          <article class="card" tabindex="0">
+            <span class="card-tag">Daily Mail</span>
+            <h3>Folders, drafts, and search</h3>
+            <p>Organize work with custom folders, saved drafts, attachments, fast search, and contact autocomplete.</p>
           </article>
-          <article class="card">
-            <h3>Hardened Edge &amp; Sessions</h3>
-            <p>In-memory sessions with configurable sliding idle timeout, per-session CSRF tokens, <code>__Host-</code> Secure/HttpOnly/SameSite=Strict cookies, strict CSP headers, and structured JSON audit logs.</p>
+          <article class="card" tabindex="0">
+            <span class="card-tag">Rules</span>
+            <h3>Set your own policies</h3>
+            <p>Choose who staff can email, set session timeouts, add your company name, and control file downloads.</p>
           </article>
         </div>
-      </div>
-    </section>
-
-    <section id="deploy" class="section alt">
-      <div class="container">
-        <h2>Ready-to-Copy VPS Setup (4 Steps)</h2>
-        <p class="section-sub">
-          Deploy on any Ubuntu LTS or Debian stable VPS with Docker Compose v2, a domain or subdomain you control,
-          static IPv4 with Reverse DNS (PTR), and unblocked TCP port 25. Replace <code>acme.org</code> with your domain.
-        </p>
-
-        <div class="steps">
-          <div class="step">
-            <span class="step-num">1</span>
-            <div>
-              <div class="step-head">
-                <h3>Clone &amp; Launch Production Stack (Stalwart + Caddy + Gateway)</h3>
-                <button class="copy-btn" type="button" data-copy="cmd-1">Copy</button>
-              </div>
-              <pre><code id="cmd-1">git clone https://github.com/JORO-NIMO/sovereign-mail.git
-cd sovereign-mail
-bash deploy/install.sh \
-  --domain acme.org \
-  --org-name "Acme Corp Mail" \
-  --allowed-to "*" \
-  --session-minutes 20 \
-  --up</code></pre>
-            </div>
-          </div>
-
-          <div class="step">
-            <span class="step-num">2</span>
-            <div>
-              <div class="step-head">
-                <h3>Publish DNS &amp; Reverse DNS (PTR)</h3>
-                <button class="copy-btn" type="button" data-copy="cmd-2">Copy</button>
-              </div>
-              <pre><code id="cmd-2">cat deploy/live/dns-records.txt</code></pre>
-              <p>Add the printed <code>A</code>, <code>MX</code>, <code>SPF</code>, and <code>DMARC</code> records at your DNS provider, and set your VPS PTR record to <code>mail.acme.org</code>. On Cloudflare DNS, keep <code>mail.acme.org</code> as <strong>DNS Only (grey cloud)</strong>.</p>
-            </div>
-          </div>
-
-          <div class="step">
-            <span class="step-num">3</span>
-            <div>
-              <div class="step-head">
-                <h3>Bootstrap Domain, OAuth 2.1 PKCE Client, DKIM &amp; First User</h3>
-                <button class="copy-btn" type="button" data-copy="cmd-3">Copy</button>
-              </div>
-              <pre><code id="cmd-3">bash deploy/bootstrap-org.sh \
-  --admin-password "REPLACE_WITH_STALWART_ADMIN_PASS" \
-  --user alice \
-  --user-name "Alice"</code></pre>
-              <p>Publish the printed <strong>DKIM TXT record</strong> in your DNS zone.</p>
-            </div>
-          </div>
-
-          <div class="step">
-            <span class="step-num">4</span>
-            <div>
-              <div class="step-head">
-                <h3>Verify Live DNS, PTR, Port 25, TLS &amp; Gateway Readiness</h3>
-                <button class="copy-btn" type="button" data-copy="cmd-4">Copy</button>
-              </div>
-              <pre><code id="cmd-4">bash deploy/doctor.sh --domain acme.org</code></pre>
-              <p>Once all checks pass, open <code>https://webmail.acme.org</code> from any PC or mobile browser worldwide.</p>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section id="policies" class="section">
-      <div class="container">
-        <h2>Per-Organization Rules (<code>deploy/live/gateway.env</code>)</h2>
-        <p class="section-sub">Every self-hosted organization controls its own domain, branding, and security rules independently.</p>
-        <table class="policy-table">
-          <thead>
-            <tr>
-              <th>Policy Variable</th>
-              <th>Example</th>
-              <th>Effect</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td><code>MAIL_ORG_DOMAIN</code></td>
-              <td><code>acme.org</code> or <code>corp.acme.org</code></td>
-              <td>Locks the gateway to one canonical organization domain.</td>
-            </tr>
-            <tr>
-              <td><code>MAIL_ORG_NAME</code></td>
-              <td><code>Acme Corp Mail</code></td>
-              <td>Customizes the page title and sidebar branding.</td>
-            </tr>
-            <tr>
-              <td><code>MAIL_ALLOWED_TO</code></td>
-              <td><code>*</code> or <code>*@acme.org,*@partner.gov</code></td>
-              <td>Allow open internet mail, internal-only mail, or approved partner domains.</td>
-            </tr>
-            <tr>
-              <td><code>MAIL_SESSION_MINUTES</code></td>
-              <td><code>20</code> (range: <code>5</code>–<code>480</code>)</td>
-              <td>Sliding idle session timeout (always bounded by OAuth token expiry).</td>
-            </tr>
-            <tr>
-              <td><code>MAIL_ALLOW_ATTACHMENT_DOWNLOADS</code></td>
-              <td><code>true</code> / <code>false</code></td>
-              <td>Allow safe browser downloads or enforce endpoint-only downloads.</td>
-            </tr>
-            <tr>
-              <td><code>MAIL_OAUTH_SCOPES</code></td>
-              <td><code>urn:ietf:params:oauth:scope:mail ...</code></td>
-              <td>Control whether OAuth tokens include contacts or admin management scopes.</td>
-            </tr>
-          </tbody>
-        </table>
       </div>
     </section>
 
     <section id="download" class="section alt">
       <div class="container">
-        <h2>Single-Binary Executable (<code>sovereign-mail.exe</code>)</h2>
-        <p class="section-sub">
-          The entire webmail UI (HTML, CSS, JavaScript, and icons) and Rust JMAP gateway are compiled into
-          <strong>one self-contained executable</strong> with zero runtime dependencies.
-        </p>
+        <h2>Get started in minutes</h2>
+        <p class="section-sub">Host the mail server on a Linux VPS so it stays online 24/7, or download the single-file Windows app.</p>
         <div class="grid two">
-          <article class="card">
-            <h3>Download Windows x64 Release</h3>
-            <p style="margin-bottom: 14px;">
-              Pre-built Windows 64-bit release binary of the Sovereign Mail gateway + embedded webmail UI.
-              Point it at your organization's Stalwart HTTPS JMAP server and run with <code>--desktop</code> to launch directly in your browser.
-            </p>
-            <a href="/downloads/sovereign-mail-windows-x64.exe" class="btn primary" download>Download sovereign-mail-windows-x64.exe</a>
+          <article class="card" tabindex="0">
+            <span class="card-tag">Server</span>
+            <h3>Deploy on your own VPS</h3>
+            <p style="margin-bottom: 16px;">Follow our 4-step copy-and-paste server setup guide to go live with your own domain and free HTTPS.</p>
+            <a href="/docs/" class="btn primary">Open Setup Guide</a>
           </article>
-          <article class="card">
-            <div class="step-head">
-              <h3>Run Desktop Mode on Windows (PowerShell)</h3>
-              <button class="copy-btn" type="button" data-copy="cmd-win">Copy</button>
-            </div>
-            <pre><code id="cmd-win">$env:MAIL_WEB_PORT="8081"
-$env:MAIL_ORG_DOMAIN="acme.org"
-$env:MAIL_JMAP="https://mail.acme.org/jmap/session"
-$env:MAIL_ALLOWED_TO="*@acme.org"
-.\sovereign-mail-windows-x64.exe --desktop</code></pre>
-            <p style="margin-top: 8px;">Your mail server (Stalwart) still runs on your Linux VPS for static IP, PTR, and TCP/25 internet delivery.</p>
+          <article class="card" tabindex="0">
+            <span class="card-tag">Windows PC</span>
+            <h3>Single-file Windows App (.exe)</h3>
+            <p style="margin-bottom: 16px;">One self-contained executable with the full mail app built in. Connect it to your organization server and launch in your browser.</p>
+            <a href="/downloads/sovereign-mail-windows-x64.exe" class="btn ghost" download>Download Windows .EXE</a>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="open-source" class="section">
+      <div class="container">
+        <h2>Why Open Source</h2>
+        <p class="section-sub">Trust should be verified, not promised.</p>
+        <div class="grid two">
+          <article class="card" tabindex="0">
+            <span class="card-tag">Transparency</span>
+            <h3>Inspect every line</h3>
+            <p>Closed software asks you to trust what happens to your messages. Open source lets your team audit the code, verify there are no hidden trackers, and stay independent forever.</p>
+          </article>
+          <article class="card" tabindex="0">
+            <span class="card-tag">MIT License</span>
+            <h3>Free to use, modify, and self-host</h3>
+            <p>Released under the permissive MIT License. Any business, school, clinic, or community can run it, customize it for their own domain, and keep full ownership of their data with zero lock-in.</p>
           </article>
         </div>
       </div>
@@ -234,24 +126,28 @@ $env:MAIL_ALLOWED_TO="*@acme.org"
   <footer class="site-footer">
     <div class="container footer-inner">
       <div class="footer-mission">
-        <strong>This is part of Project 4 — opensourcing office tools for data sovereignty.</strong>
-        <span>Sovereign Mail · Open-Source Rust Gateway for Stalwart</span>
+        <strong>This is part of Project 4 - opensourcing office tools for data sovereignty.</strong>
+        <span>Sovereign Mail and <a href="https://ugadocs.dev" target="_blank" rel="noopener">ugadocs.dev</a> are part of Project 4. Licensed under the MIT License.</span>
       </div>
-      <a href="https://github.com/JORO-NIMO/sovereign-mail" target="_blank" rel="noopener">github.com/JORO-NIMO/sovereign-mail</a>
+      <div class="footer-links">
+        <a href="/docs/">Docs</a>
+        <a href="https://ugadocs.dev" target="_blank" rel="noopener">ugadocs.dev</a>
+        <a href="https://github.com/JORO-NIMO/sovereign-mail/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a>
+        <a href="https://github.com/JORO-NIMO/sovereign-mail" target="_blank" rel="noopener">GitHub</a>
+      </div>
     </div>
   </footer>
 
   <script>
-    for (const btn of document.querySelectorAll('.copy-btn')) {
-      btn.addEventListener('click', async () => {
-        const el = document.getElementById(btn.dataset.copy);
-        if (!el) return;
-        try {
-          await navigator.clipboard.writeText(el.textContent.trim());
-          const orig = btn.textContent;
-          btn.textContent = 'Copied!';
-          setTimeout(() => { btn.textContent = orig; }, 1600);
-        } catch {}
+    for (const card of document.querySelectorAll('.card')) {
+      const triggerShine = () => {
+        card.classList.remove('shine');
+        void card.offsetWidth;
+        card.classList.add('shine');
+      };
+      card.addEventListener('pointerdown', triggerShine);
+      card.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ') triggerShine();
       });
     }
   </script>

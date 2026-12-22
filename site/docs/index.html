@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Documentation &amp; Server Setup | Sovereign Mail</title>
+  <meta name="description" content="Complete technical documentation, VPS deployment commands, DNS records, organization policies, admin panel guide, and MIT license for Sovereign Mail.">
+  <link rel="icon" type="image/png" href="/assets/logo.png">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="nav">
+    <div class="container nav-inner">
+      <a href="/" class="brand">
+        <img src="/assets/logo.png" alt="Sovereign Mail logo" class="brand-logo">
+        <span>Sovereign Mail</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="/">Home</a>
+        <a href="/docs/" class="active">Docs &amp; Setup</a>
+        <a href="#vps">VPS Setup</a>
+        <a href="#policies">Policies</a>
+        <a href="#license">License</a>
+        <a href="https://ugadocs.dev" target="_blank" rel="noopener">ugadocs.dev</a>
+        <a href="https://github.com/JORO-NIMO/sovereign-mail" class="btn-sm" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="container">
+        <div class="hero-brand">Technical Documentation</div>
+        <h1>Deploy Sovereign Mail on your own server</h1>
+        <p class="lead">
+          Complete setup instructions, ready-to-copy commands, DNS requirements, organization policy variables,
+          desktop executable usage, and licensing details.
+        </p>
+        <div class="hero-actions">
+          <a href="#vps" class="btn primary">4-Step VPS Setup</a>
+          <a href="#policies" class="btn ghost">Organization Rules</a>
+          <a href="#desktop" class="btn ghost">Windows .EXE Usage</a>
+        </div>
+      </div>
+    </section>
+
+    <section id="vps" class="section">
+      <div class="container">
+        <h2>4-Step Linux VPS Deployment</h2>
+        <p class="section-sub">
+          Requirements: Ubuntu LTS or Debian stable, Docker Engine with Docker Compose v2, a root domain or subdomain you control
+          (for example <code>acme.org</code> or <code>corp.acme.org</code>), a static public IPv4 address with Reverse DNS (PTR),
+          and unblocked inbound and outbound TCP port 25.
+        </p>
+
+        <div class="steps">
+          <div class="step">
+            <span class="step-num">1</span>
+            <div>
+              <div class="step-head">
+                <h3>Clone &amp; Launch Production Stack (Stalwart + Caddy + Gateway)</h3>
+                <button class="copy-btn" type="button" data-copy="cmd-1">Copy</button>
+              </div>
+              <pre><code id="cmd-1">git clone https://github.com/JORO-NIMO/sovereign-mail.git
+cd sovereign-mail
+bash deploy/install.sh \
+  --domain acme.org \
+  --org-name "Acme Corp Mail" \
+  --allowed-to "*" \
+  --session-minutes 20 \
+  --up</code></pre>
+            </div>
+          </div>
+
+          <div class="step">
+            <span class="step-num">2</span>
+            <div>
+              <div class="step-head">
+                <h3>Publish DNS &amp; Reverse DNS (PTR)</h3>
+                <button class="copy-btn" type="button" data-copy="cmd-2">Copy</button>
+              </div>
+              <pre><code id="cmd-2">cat deploy/live/dns-records.txt</code></pre>
+              <p>
+                Add the printed <code>A</code>, <code>MX</code>, <code>SPF</code>, and <code>DMARC</code> records at your DNS provider,
+                and set your VPS PTR record to <code>mail.acme.org</code>. On Cloudflare DNS, keep <code>mail.acme.org</code> set to
+                <strong>DNS Only (grey cloud)</strong> so SMTP port 25 is not blocked.
+              </p>
+            </div>
+          </div>
+
+          <div class="step">
+            <span class="step-num">3</span>
+            <div>
+              <div class="step-head">
+                <h3>Bootstrap Domain, OAuth 2.1 PKCE Client, DKIM &amp; First User</h3>
+                <button class="copy-btn" type="button" data-copy="cmd-3">Copy</button>
+              </div>
+              <pre><code id="cmd-3">bash deploy/bootstrap-org.sh \
+  --admin-password "REPLACE_WITH_STALWART_ADMIN_PASS" \
+  --user alice \
+  --user-name "Alice"</code></pre>
+              <p>Publish the printed <strong>DKIM TXT record</strong> in your DNS zone.</p>
+            </div>
+          </div>
+
+          <div class="step">
+            <span class="step-num">4</span>
+            <div>
+              <div class="step-head">
+                <h3>Verify Live DNS, PTR, Port 25, TLS &amp; Gateway Readiness</h3>
+                <button class="copy-btn" type="button" data-copy="cmd-4">Copy</button>
+              </div>
+              <pre><code id="cmd-4">bash deploy/doctor.sh --domain acme.org</code></pre>
+              <p>
+                Once all checks pass, open <code>https://webmail.acme.org</code> in any browser worldwide.
+                Remove the temporary <code>127.0.0.1:8080:8080</code> line in <code>deploy/compose.yaml</code> and re-run
+                <code>docker compose -f deploy/compose.yaml -f deploy/live/compose.override.yaml up -d</code>.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="policies" class="section alt">
+      <div class="container">
+        <h2>Organization Policy Variables (<code>deploy/live/gateway.env</code>)</h2>
+        <p class="section-sub">Every self-hosted organization controls its own domain, branding, recipient rules, and security settings.</p>
+        <table class="policy-table">
+          <thead>
+            <tr>
+              <th>Variable</th>
+              <th>Example</th>
+              <th>Meaning</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>MAIL_ORG_DOMAIN</code></td>
+              <td><code>acme.org</code> or <code>corp.acme.org</code></td>
+              <td>Locks the gateway to one canonical organization domain.</td>
+            </tr>
+            <tr>
+              <td><code>MAIL_ORG_NAME</code></td>
+              <td><code>Acme Corp Mail</code></td>
+              <td>Customizes the browser title and sidebar header.</td>
+            </tr>
+            <tr>
+              <td><code>MAIL_ALLOWED_TO</code></td>
+              <td><code>*</code> or <code>*@acme.org,*@partner.gov</code></td>
+              <td>Open internet mail, internal-only mail, or approved partner domains and addresses.</td>
+            </tr>
+            <tr>
+              <td><code>MAIL_SESSION_MINUTES</code></td>
+              <td><code>20</code> (5 to 480)</td>
+              <td>Sliding idle session timeout, always bounded by OAuth token expiry.</td>
+            </tr>
+            <tr>
+              <td><code>MAIL_ALLOW_ATTACHMENT_DOWNLOADS</code></td>
+              <td><code>true</code> or <code>false</code></td>
+              <td>Allow safe browser downloads or disable webmail downloads completely.</td>
+            </tr>
+            <tr>
+              <td><code>MAIL_OAUTH_SCOPES</code></td>
+              <td><code>urn:ietf:params:oauth:scope:mail ...</code></td>
+              <td>Request contacts scope for address-book autocomplete or Stalwart scopes for delegated admin access.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="desktop" class="section">
+      <div class="container">
+        <h2>Single-File Windows Executable (<code>--desktop</code>)</h2>
+        <p class="section-sub">
+          The Rust gateway embeds the entire webmail frontend into one binary. Your Stalwart mail server still runs on your Linux VPS for static IP and port 25 delivery, while Windows users can launch the local gateway directly into their browser.
+        </p>
+        <div class="step">
+          <span class="step-num">1</span>
+          <div>
+            <div class="step-head">
+              <h3>Run on Windows (PowerShell)</h3>
+              <button class="copy-btn" type="button" data-copy="cmd-win">Copy</button>
+            </div>
+            <pre><code id="cmd-win">$env:MAIL_WEB_PORT="8081"
+$env:MAIL_ORG_DOMAIN="acme.org"
+$env:MAIL_JMAP="https://mail.acme.org/jmap/session"
+$env:MAIL_ALLOWED_TO="*@acme.org"
+.\sovereign-mail-windows-x64.exe --desktop</code></pre>
+            <p style="margin-top: 12px;">
+              <a href="/downloads/sovereign-mail-windows-x64.exe" class="btn primary" download>Download sovereign-mail-windows-x64.exe</a>
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="license" class="section alt">
+      <div class="container">
+        <h2>License</h2>
+        <p class="section-sub">Clear, permissive open-source terms under the MIT License.</p>
+        <div class="license-box">
+          <p><strong>MIT License (Copyright 2026 Project 4 / Sovereign Mail Contributors)</strong></p>
+          <p>
+            Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+            documentation files, to deal in the Software without restriction, including without limitation the rights to use,
+            copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, subject to including the
+            original copyright notice and permission notice in all copies.
+          </p>
+          <p>
+            The Software is provided "as is", without warranty of any kind. Full license text is available in
+            <a href="https://github.com/JORO-NIMO/sovereign-mail/blob/main/LICENSE" target="_blank" rel="noopener">LICENSE on GitHub</a>.
+          </p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-mission">
+        <strong>This is part of Project 4 - opensourcing office tools for data sovereignty.</strong>
+        <span>Sovereign Mail and <a href="https://ugadocs.dev" target="_blank" rel="noopener">ugadocs.dev</a> are part of Project 4. Licensed under the MIT License.</span>
+      </div>
+      <div class="footer-links">
+        <a href="/">Home</a>
+        <a href="https://ugadocs.dev" target="_blank" rel="noopener">ugadocs.dev</a>
+        <a href="https://github.com/JORO-NIMO/sovereign-mail/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a>
+        <a href="https://github.com/JORO-NIMO/sovereign-mail" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    for (const btn of document.querySelectorAll('.copy-btn')) {
+      btn.addEventListener('click', async () => {
+        const el = document.getElementById(btn.dataset.copy);
+        if (!el) return;
+        try {
+          await navigator.clipboard.writeText(el.textContent.trim());
+          const orig = btn.textContent;
+          btn.textContent = 'Copied!';
+          setTimeout(() => { btn.textContent = orig; }, 1600);
+        } catch {}
+      });
+    }
+  </script>
+</body>
+</html>
