@@ -1362,7 +1362,7 @@ async function openAdminDiagnostics() {
         table.className = 'rcpt-table';
         const thead = document.createElement('thead');
         const hr = document.createElement('tr');
-        for (const col of ['Queue ID', 'Return-Path', 'Recipients', 'Created', 'Next retry']) {
+        for (const col of ['Queue ID', 'Return-Path', 'Recipients', 'Created', 'Next retry', 'Action']) {
           hr.append(el('th', col));
         }
         thead.append(hr);
@@ -1370,24 +1370,262 @@ async function openAdminDiagnostics() {
         const tbody = document.createElement('tbody');
         for (const q of adm.queue.messages) {
           const tr = document.createElement('tr');
+          const actTd = document.createElement('td');
+          const cancelBtn = el('button', 'Cancel', 'quiet danger-btn');
+          cancelBtn.type = 'button';
+          cancelBtn.onclick = async () => {
+            if (!confirm(`Cancel queued message ${q.id}?`)) return;
+            const r = await fetch('/api/admin/queue/action', {
+              method: 'POST',
+              headers: mailHeaders(),
+              body: JSON.stringify({ id: q.id, action: 'cancel' })
+            });
+            const b = await r.json();
+            if (!r.ok) toast(b.error || 'Could not cancel message.');
+            else {
+              toast(`Queued message ${q.id} cancelled.`);
+              openAdminDiagnostics();
+            }
+          };
+          actTd.append(cancelBtn);
           tr.append(
             el('td', q.id),
             el('td', q.returnPath || '—'),
             el('td', String(q.recipientCount)),
             el('td', q.createdAt ? new Date(q.createdAt).toLocaleString() : '—'),
-            el('td', q.nextRetry ? new Date(q.nextRetry).toLocaleString() : 'Immediate')
+            el('td', q.nextRetry ? new Date(q.nextRetry).toLocaleString() : 'Immediate'),
+            actTd
           );
           tbody.append(tr);
         }
         table.append(tbody);
         admCard.append(table);
       }
+
+      // Interactive Account Management, Directory Policy & Audit Log
+      const mgmtSlot = el('div');
+      container.append(admCard, mgmtSlot);
+      await renderAdminManagement(mgmtSlot);
+      return;
     }
     container.append(admCard);
   } catch (err) {
     container.replaceChildren(
       el('p', err.message || 'Could not load administrator diagnostics.', 'error-text')
     );
+  }
+}
+
+async function renderAdminManagement(slot) {
+  slot.replaceChildren(el('p', 'Loading organization accounts & audit log…', 'muted'));
+  try {
+    const res = await fetch('/api/admin/accounts');
+    if (!res.ok) {
+      slot.replaceChildren();
+      return;
+    }
+    const body = await res.json();
+    slot.replaceChildren();
+
+    // 1. Create Account Card
+    const createCard = el('div', null, 'diag-card');
+    createCard.append(el('h3', 'Add organization account'));
+    const form = document.createElement('form');
+    form.className = 'kv-grid';
+    const userIn = document.createElement('input');
+    userIn.placeholder = 'username (e.g. jane)';
+    userIn.required = true;
+    const nameIn = document.createElement('input');
+    nameIn.placeholder = 'Display name';
+    const pwIn = document.createElement('input');
+    pwIn.type = 'password';
+    pwIn.placeholder = 'Initial password (min 8 chars)';
+    pwIn.required = true;
+    pwIn.minLength = 8;
+    const roleSel = document.createElement('select');
+    roleSel.append(el('option', 'User'), el('option', 'Admin'));
+    const createBtn = el('button', 'Create mailbox', 'primary');
+    createBtn.type = 'submit';
+    const createStatus = el('p', '', 'error-text');
+    form.append(userIn, nameIn, pwIn, roleSel, createBtn);
+    form.onsubmit = async e => {
+      e.preventDefault();
+      createBtn.disabled = true;
+      createStatus.textContent = '';
+      try {
+        const r = await fetch('/api/admin/accounts', {
+          method: 'POST',
+          headers: mailHeaders(),
+          body: JSON.stringify({
+            username: userIn.value.trim(),
+            display_name: nameIn.value.trim(),
+            password: pwIn.value,
+            role: roleSel.value
+          })
+        });
+        const b = await r.json();
+        if (!r.ok) throw new Error(b.error || 'Failed to create account.');
+        toast(`Created ${b.email} (${b.role}).`);
+        openAdminDiagnostics();
+      } catch (err) {
+        createStatus.textContent = err.message;
+      } finally {
+        createBtn.disabled = false;
+      }
+    };
+    createCard.append(form, createStatus);
+    slot.append(createCard);
+
+    // 2. Existing Accounts Table (Suspend / Enable / Reset Password / Delete)
+    const accCard = el('div', null, 'diag-card');
+    accCard.append(el('h3', `Organization accounts (${(body.accounts || []).length})`));
+    if (Array.isArray(body.accounts) && body.accounts.length) {
+      const table = document.createElement('table');
+      table.className = 'rcpt-table';
+      const thead = document.createElement('thead');
+      const hr = document.createElement('tr');
+      for (const col of ['Username', 'Display name', 'Role', 'Status', 'Moderate']) {
+        hr.append(el('th', col));
+      }
+      thead.append(hr);
+      table.append(thead);
+      const tbody = document.createElement('tbody');
+      for (const a of body.accounts) {
+        const tr = document.createElement('tr');
+        const statusTd = document.createElement('td');
+        statusTd.append(
+          el('span', a.enabled ? 'Active' : 'Suspended', a.enabled ? 'badge ok' : 'badge err')
+        );
+        const actionsTd = document.createElement('td');
+        actionsTd.className = 'top-controls';
+
+        const toggleBtn = el('button', a.enabled ? 'Suspend' : 'Enable', 'quiet');
+        toggleBtn.type = 'button';
+        toggleBtn.onclick = async () => {
+          const r = await fetch('/api/admin/accounts/update', {
+            method: 'POST',
+            headers: mailHeaders(),
+            body: JSON.stringify({ id: a.id, enabled: !a.enabled })
+          });
+          const b = await r.json();
+          if (!r.ok) toast(b.error || 'Update failed.');
+          else {
+            toast(`Account ${a.name} ${a.enabled ? 'suspended' : 'enabled'}.`);
+            openAdminDiagnostics();
+          }
+        };
+
+        const pwBtn = el('button', 'Reset PW', 'quiet');
+        pwBtn.type = 'button';
+        pwBtn.onclick = async () => {
+          const nextPw = prompt(`New password for ${a.name} (min 8 chars):`);
+          if (!nextPw) return;
+          const r = await fetch('/api/admin/accounts/update', {
+            method: 'POST',
+            headers: mailHeaders(),
+            body: JSON.stringify({ id: a.id, new_password: nextPw })
+          });
+          const b = await r.json();
+          if (!r.ok) toast(b.error || 'Password reset failed.');
+          else toast(`Password updated for ${a.name}.`);
+        };
+
+        const delBtn = el('button', 'Delete', 'quiet danger-btn');
+        delBtn.type = 'button';
+        delBtn.onclick = async () => {
+          if (!confirm(`Permanently delete account "${a.name}" and its mailbox?`)) return;
+          const r = await fetch('/api/admin/accounts/delete', {
+            method: 'POST',
+            headers: mailHeaders(),
+            body: JSON.stringify({ id: a.id })
+          });
+          const b = await r.json();
+          if (!r.ok) toast(b.error || 'Deletion failed.');
+          else {
+            toast(`Account ${a.name} deleted.`);
+            openAdminDiagnostics();
+          }
+        };
+
+        actionsTd.append(toggleBtn, pwBtn, delBtn);
+        tr.append(
+          el('td', a.name || a.id),
+          el('td', a.description || '—'),
+          el('td', a.role || 'User'),
+          statusTd,
+          actionsTd
+        );
+        tbody.append(tr);
+      }
+      table.append(tbody);
+      accCard.append(table);
+    }
+    slot.append(accCard);
+
+    // 3. Directory Autocomplete Policy Toggle
+    if (typeof body.directoryQueriesEnabled === 'boolean') {
+      const polCard = el('div', null, 'diag-card');
+      const row = el('div', null, 'row-top');
+      row.append(
+        el(
+          'span',
+          `Internal directory autocomplete (Principal/query): ${body.directoryQueriesEnabled ? 'Enabled' : 'Disabled'}`
+        )
+      );
+      const toggleDir = el(
+        'button',
+        body.directoryQueriesEnabled ? 'Disable directory' : 'Enable directory',
+        'quiet'
+      );
+      toggleDir.type = 'button';
+      toggleDir.onclick = async () => {
+        const r = await fetch('/api/admin/policy/directory', {
+          method: 'POST',
+          headers: mailHeaders(),
+          body: JSON.stringify({ allow_directory_queries: !body.directoryQueriesEnabled })
+        });
+        const b = await r.json();
+        if (!r.ok) toast(b.error || 'Could not update directory policy.');
+        else {
+          toast('Directory policy updated.');
+          openAdminDiagnostics();
+        }
+      };
+      row.append(toggleDir);
+      polCard.append(row);
+      slot.append(polCard);
+    }
+
+    // 4. Recent Gateway Operational Audit Log
+    if (Array.isArray(body.auditEvents) && body.auditEvents.length) {
+      const auditCard = el('div', null, 'diag-card');
+      auditCard.append(el('h3', 'Recent gateway activity & audit log'));
+      const table = document.createElement('table');
+      table.className = 'rcpt-table';
+      const thead = document.createElement('thead');
+      const hr = document.createElement('tr');
+      for (const col of ['Time (UTC)', 'Event', 'Outcome', 'Detail']) {
+        hr.append(el('th', col));
+      }
+      thead.append(hr);
+      table.append(thead);
+      const tbody = document.createElement('tbody');
+      for (const ev of body.auditEvents.slice(0, 25)) {
+        const tr = document.createElement('tr');
+        tr.append(
+          el('td', ev.ts ? new Date(ev.ts * 1000).toISOString().replace('T', ' ').slice(0, 19) : '—'),
+          el('td', ev.event || ''),
+          el('td', ev.outcome || ''),
+          el('td', ev.detail || '')
+        );
+        tbody.append(tr);
+      }
+      table.append(tbody);
+      auditCard.append(table);
+      slot.append(auditCard);
+    }
+  } catch {
+    slot.replaceChildren();
   }
 }
 

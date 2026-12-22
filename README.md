@@ -114,8 +114,10 @@ STALWART_BIN=/path/to/stalwart bash lab/run.sh tenant-serve
 
 ---
 
-## Documentation
+## Documentation & Project Website
 
+- **Cloudflare Pages Website (`site/`)**: Connect this GitHub repository to **Cloudflare Pages** with **Build output directory = `site`** (and no build command) to publish the project landing page and deployment guide automatically.
+- **Single-Binary Desktop Mode**: The Rust binary embeds the entire webmail frontend (`web/index.html`, `app.css`, `app.js`, and icons) into one executable (`sovereign-mail` / `sovereign-mail.exe`). Run `sovereign-mail --desktop` to start the gateway and automatically open the dashboard in your default browser.
 - [Quick-Start & Two-Server Deployment](deploy/README.md)
 - [Production Deployment Guide](docs/PRODUCTION-DEPLOYMENT.md)
 - [Domain & DNS Onboarding](docs/DOMAIN-AND-DNS-ONBOARDING.md)

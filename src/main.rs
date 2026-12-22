@@ -13,6 +13,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{collections::HashMap, env, sync::Arc, time::Duration};
 use uuid::Uuid;
+mod admin;
 mod diagnostics;
 mod oauth;
 mod sanitize;
@@ -286,6 +287,11 @@ fn requires_auth(path: &str) -> bool {
             | "/api/directory"
             | "/api/submissions"
             | "/api/admin/diagnostics"
+            | "/api/admin/accounts"
+            | "/api/admin/accounts/update"
+            | "/api/admin/accounts/delete"
+            | "/api/admin/queue/action"
+            | "/api/admin/policy/directory"
     ) || path.starts_with("/api/attachments/")
 }
 
@@ -2640,6 +2646,17 @@ async fn main() -> Result<()> {
             "/api/admin/diagnostics",
             get(diagnostics::admin_diagnostics),
         )
+        .route(
+            "/api/admin/accounts",
+            get(admin::list_accounts).post(admin::create_account),
+        )
+        .route("/api/admin/accounts/update", post(admin::update_account))
+        .route("/api/admin/accounts/delete", post(admin::delete_account))
+        .route("/api/admin/queue/action", post(admin::queue_action))
+        .route(
+            "/api/admin/policy/directory",
+            post(admin::set_directory_policy),
+        )
         .route("/api/login", post(tenant::login))
         .route("/api/logout", post(tenant::logout))
         .route("/api/oauth/start", post(oauth::start))
@@ -2652,10 +2669,25 @@ async fn main() -> Result<()> {
         .layer(middleware::from_fn_with_state(gateway.clone(), boundary))
         .with_state(gateway);
     let listen = tokio::net::TcpListener::bind(&host).await?;
+    let dashboard_url = format!("http://{host}");
     tenant::audit_event("gateway.startup", "ok", &format!("listening on {host}"));
-    println!("Mail dashboard: http://{host}");
+    println!("Mail dashboard: {dashboard_url}");
+    if args.iter().any(|a| a == "--desktop" || a == "--open") {
+        open_in_browser(&dashboard_url);
+    }
     axum::serve(listen, router).await?;
     Ok(())
+}
+
+fn open_in_browser(url: &str) {
+    #[cfg(target_os = "windows")]
+    let _ = std::process::Command::new("cmd")
+        .args(["/C", "start", "", url])
+        .spawn();
+    #[cfg(target_os = "macos")]
+    let _ = std::process::Command::new("open").arg(url).spawn();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let _ = std::process::Command::new("xdg-open").arg(url).spawn();
 }
 
 #[cfg(test)]

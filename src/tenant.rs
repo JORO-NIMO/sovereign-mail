@@ -1,13 +1,20 @@
 use super::*;
 use axum::http::{HeaderMap, header};
 use std::collections::{HashMap, VecDeque};
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 const MAX_SESSIONS: usize = 96;
 pub const MAX_SESSIONS_LIMIT: usize = MAX_SESSIONS;
 const DEFAULT_SESSION_MINUTES: u64 = 20;
 const LOGIN_PER_MINUTE: usize = 20;
+const MAX_AUDIT_EVENTS: usize = 100;
+
+static AUDIT_RING: OnceLock<Mutex<VecDeque<Value>>> = OnceLock::new();
+
+fn audit_ring() -> &'static Mutex<VecDeque<Value>> {
+    AUDIT_RING.get_or_init(|| Mutex::new(VecDeque::with_capacity(MAX_AUDIT_EVENTS)))
+}
 
 /// Structured JSON operational audit event (never logs message bodies, tokens, cookies, or passwords).
 pub fn audit_event(event: &str, outcome: &str, detail: &str) {
@@ -22,7 +29,20 @@ pub fn audit_event(event: &str, outcome: &str, detail: &str) {
         "outcome": outcome,
         "detail": detail
     });
+    if let Ok(mut ring) = audit_ring().lock() {
+        if ring.len() >= MAX_AUDIT_EVENTS {
+            ring.pop_front();
+        }
+        ring.push_back(line.clone());
+    }
     eprintln!("{line}");
+}
+
+pub fn recent_audit_events() -> Vec<Value> {
+    audit_ring()
+        .lock()
+        .map(|ring| ring.iter().rev().cloned().collect())
+        .unwrap_or_default()
 }
 
 struct SessionRecord {
