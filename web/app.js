@@ -502,7 +502,8 @@ function showMessage(item) {
   if (item.hasAttachment || (Array.isArray(item.attachments) && item.attachments.length)) {
     const attBox = el('div', null, 'attachments-box');
     const downloadable = (item.attachments || []).filter(a => a && a.blobId);
-    if (downloadable.length) {
+    const downloadsAllowed = data.allowAttachmentDownloads !== false;
+    if (downloadable.length && downloadsAllowed) {
       attBox.append(el('span', 'Attachments (downloaded directly as safe non-rendered files):'));
       const linksWrap = el('div', null, 'attachment-links');
       for (const a of downloadable) {
@@ -515,6 +516,9 @@ function showMessage(item) {
         linksWrap.append(link);
       }
       attBox.append(linksWrap);
+    } else if (downloadable.length && !downloadsAllowed) {
+      const names = downloadable.map(a => a.name || 'attachment').join(', ');
+      attBox.textContent = `Attachments (${names}): webmail downloads are disabled by your organization’s policy. Open this message in an approved mail client.`;
     } else {
       attBox.textContent =
         'Attachments are present on this message and governed by your organization’s scanning policy.';
@@ -1268,11 +1272,17 @@ async function openAdminDiagnostics() {
     gwCard.append(el('h3', 'Gateway security & runtime posture'));
     const gwGrid = el('div', null, 'kv-grid');
     gwGrid.append(
+      kvItem('Organization', gw.organizationName || 'Sovereign Mail'),
       kvItem('Auth mode', gw.mode === 'oauth' ? 'OAuth 2.1 + S256 PKCE' : `Lab (${gw.mode})`),
       kvItem('Organization domain', gw.organizationDomain || '(Fixed single-mailbox pilot)'),
       kvItem('Public origin', gw.publicOrigin),
       kvItem('JMAP server origin', gw.jmapOrigin),
       kvItem('OAuth scopes', gw.oauthScopes || 'Lab basic/session'),
+      kvItem('Session idle timeout', `${gw.sessionTimeoutMinutes ?? 20} min`),
+      kvItem(
+        'Webmail downloads',
+        gw.allowAttachmentDownloads === false ? 'Disabled by policy' : 'Allowed (nosniff)'
+      ),
       kvItem(
         'Recipient policy',
         gw.sendingPolicy === 'all-external-permitted'

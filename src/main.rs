@@ -337,12 +337,50 @@ async fn boundary(State(gateway): State<Arc<Gateway>>, mut req: Request, next: N
     res
 }
 
+fn escape_html_text(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for ch in input.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
+fn valid_allowed_rule(rule: &str) -> bool {
+    if let Some(domain) = rule.strip_prefix("*@") {
+        address(&format!("user@{domain}"))
+    } else {
+        address(rule)
+    }
+}
+
+fn recipient_permitted(allowed_rules: &[String], recipient: &str) -> bool {
+    let recipient_domain = recipient.rsplit_once('@').map(|(_, d)| d);
+    allowed_rules.iter().any(|rule| {
+        if rule == "*" {
+            true
+        } else if let Some(domain) = rule.strip_prefix("*@") {
+            recipient_domain.is_some_and(|d| d.eq_ignore_ascii_case(domain))
+        } else {
+            rule.eq_ignore_ascii_case(recipient)
+        }
+    })
+}
+
 async fn index(State(g): State<Arc<Gateway>>, headers: HeaderMap) -> Html<String> {
     let csrf = g.csrf_for_headers(&headers);
+    let org_name = escape_html_text(&g.org_name);
     Html(
         include_str!("../web/index.html")
             .replace("MAIL_CSRF_PLACEHOLDER", &csrf)
-            .replace("MAIL_INTERACTIVE_PLACEHOLDER", g.signin_mode()),
+            .replace("MAIL_INTERACTIVE_PLACEHOLDER", g.signin_mode())
+            .replace("MAIL_ORG_NAME_PLACEHOLDER", &org_name),
     )
 }
 
@@ -787,6 +825,8 @@ async fn inbox(
 
         let mut payload = json!({
             "email": app.email,
+            "orgName": gateway.org_name,
+            "allowAttachmentDownloads": gateway.allow_attachment_downloads,
             "identities": identities,
             "csrf": sess.csrf,
             "sessionExpiresInSecs": sess.remaining_secs,
@@ -1002,9 +1042,21 @@ async fn mail_details(
 /// account, reads a bounded blob from Stalwart's `downloadUrl`, and forces safe download headers
 /// (`Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`).
 async fn download_attachment(
+    State(gateway): State<Arc<Gateway>>,
     Extension(app): Extension<Arc<App>>,
     Path((email_id, blob_id)): Path<(String, String)>,
 ) -> Result<Response, Failure> {
+    if !gateway.allow_attachment_downloads {
+        tenant::audit_event(
+            "mail.attachment_download",
+            "blocked",
+            "disabled by MAIL_ALLOW_ATTACHMENT_DOWNLOADS",
+        );
+        return Err(Failure(
+            StatusCode::FORBIDDEN,
+            "Attachment downloads in webmail are disabled by your organization’s policy.",
+        ));
+    }
     if !safe_id(&email_id) || !safe_id(&blob_id) {
         return Err(Failure(
             StatusCode::BAD_REQUEST,
@@ -2176,11 +2228,7 @@ async fn send_draft(
         .iter()
         .chain(cc.iter())
         .chain(bcc.iter())
-        .all(|recipient| {
-            app.allowed
-                .iter()
-                .any(|allowed| allowed == "*" || allowed.eq_ignore_ascii_case(recipient))
-        })
+        .all(|recipient| recipient_permitted(&app.allowed, recipient))
     {
         tenant::audit_event(
             "mail.submit",
@@ -2473,10 +2521,11 @@ async fn main() -> Result<()> {
         .context("set MAIL_ALLOWED_TO")?
         .split(',')
         .map(str::trim)
+        .filter(|s| !s.is_empty())
         .map(str::to_owned)
         .collect();
     ensure!(
-        !allowed.is_empty() && allowed.iter().all(|a| address(a))
+        (!allowed.is_empty() && allowed.iter().all(|a| valid_allowed_rule(a)))
             || (allowed == ["*"] && env::var_os("MAIL_PUBLIC_ORIGIN").is_some()),
         "invalid MAIL_ALLOWED_TO list"
     );
@@ -2695,5 +2744,22 @@ mod tests {
             .unwrap();
         assert!(text.contains("Hello World"));
         assert!(!text.contains("evil()"));
+    }
+
+    #[test]
+    fn allowed_recipient_domain_rules() {
+        assert!(valid_allowed_rule("*@acme.org"));
+        assert!(valid_allowed_rule("alice@partner.org"));
+        assert!(!valid_allowed_rule("*@localhost"));
+        assert!(!valid_allowed_rule("*@"));
+
+        let rules = vec!["*@acme.org".to_owned(), "vip@partner.net".to_owned()];
+        assert!(recipient_permitted(&rules, "bob@ACME.org"));
+        assert!(recipient_permitted(&rules, "vip@partner.net"));
+        assert!(!recipient_permitted(&rules, "other@partner.net"));
+        assert!(!recipient_permitted(&rules, "evil@evil.acme.org"));
+
+        let open = vec!["*".to_owned()];
+        assert!(recipient_permitted(&open, "anyone@anywhere.org"));
     }
 }

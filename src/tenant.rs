@@ -6,7 +6,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 const MAX_SESSIONS: usize = 96;
 pub const MAX_SESSIONS_LIMIT: usize = MAX_SESSIONS;
-const SESSION_SECS: u64 = 20 * 60;
+const DEFAULT_SESSION_MINUTES: u64 = 20;
 const LOGIN_PER_MINUTE: usize = 20;
 
 /// Structured JSON operational audit event (never logs message bodies, tokens, cookies, or passwords).
@@ -48,6 +48,9 @@ pub struct Gateway {
     pub token: String,
     pub allowed: Vec<String>,
     pub attachments: AttachmentLimits,
+    pub allow_attachment_downloads: bool,
+    pub org_name: String,
+    pub session_secs: u64,
     pub domain: Option<String>,
     pub oauth: Option<oauth::Flow>,
     fixed: Option<Arc<App>>,
@@ -118,6 +121,39 @@ impl Gateway {
                 attachments,
             }))
         };
+        let session_minutes: u64 = match env::var("MAIL_SESSION_MINUTES") {
+            Ok(v) if !v.trim().is_empty() => {
+                v.trim().parse().context("invalid MAIL_SESSION_MINUTES")?
+            }
+            _ => DEFAULT_SESSION_MINUTES,
+        };
+        ensure!(
+            (5..=480).contains(&session_minutes),
+            "MAIL_SESSION_MINUTES must be between 5 and 480"
+        );
+        let session_secs = session_minutes * 60;
+
+        let org_name = match env::var("MAIL_ORG_NAME") {
+            Ok(v) if !v.trim().is_empty() => {
+                let clean = v.trim().to_owned();
+                ensure!(
+                    clean.len() <= 64 && !clean.chars().any(char::is_control),
+                    "invalid MAIL_ORG_NAME"
+                );
+                clean
+            }
+            _ => "Sovereign Mail".to_owned(),
+        };
+
+        let allow_attachment_downloads = match env::var("MAIL_ALLOW_ATTACHMENT_DOWNLOADS") {
+            Ok(v) => match v.trim().to_ascii_lowercase().as_str() {
+                "" | "1" | "true" | "yes" => true,
+                "0" | "false" | "no" => false,
+                _ => anyhow::bail!("MAIL_ALLOW_ATTACHMENT_DOWNLOADS must be true or false"),
+            },
+            Err(_) => true,
+        };
+
         Ok(Self {
             origin,
             host,
@@ -125,6 +161,9 @@ impl Gateway {
             jmap,
             allowed,
             attachments,
+            allow_attachment_downloads,
+            org_name,
+            session_secs,
             domain,
             cookie: if oauth.is_some() {
                 "__Host-sovereign-session".to_owned()
@@ -212,7 +251,7 @@ impl Gateway {
             return Some(AuthenticatedSession {
                 app: app.clone(),
                 csrf: self.token.clone(),
-                remaining_secs: SESSION_SECS,
+                remaining_secs: self.session_secs,
                 refresh_cookie: None,
             });
         }
@@ -223,7 +262,7 @@ impl Gateway {
         if rec.idle_until <= now || rec.hard_until <= now {
             return None;
         }
-        let desired_idle = now + Duration::from_secs(SESSION_SECS);
+        let desired_idle = now + Duration::from_secs(self.session_secs);
         let new_idle = if desired_idle < rec.hard_until {
             desired_idle
         } else {
@@ -321,7 +360,7 @@ impl Gateway {
                 "Sign-in expired. Try again.",
             ));
         }
-        let initial_idle = hard_ttl_secs.min(SESSION_SECS);
+        let initial_idle = hard_ttl_secs.min(self.session_secs);
         let id = Uuid::new_v4().simple().to_string();
         let csrf = Uuid::new_v4().simple().to_string();
         let now = Instant::now();
@@ -446,6 +485,9 @@ mod tests {
                 each_bytes: 1024,
                 total_bytes: 1024,
             },
+            allow_attachment_downloads: true,
+            org_name: "Sovereign Mail".into(),
+            session_secs: DEFAULT_SESSION_MINUTES * 60,
             domain: Some("example.org".into()),
             oauth: None,
             fixed: None,

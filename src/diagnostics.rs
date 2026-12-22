@@ -253,7 +253,7 @@ pub async fn directory(
         }
 
         for allowed in &app.allowed {
-            if allowed != "*" {
+            if allowed != "*" && !allowed.starts_with("*@") {
                 push_contact(&mut entries, &mut seen, &needle, "", allowed, "policy");
             }
         }
@@ -525,10 +525,13 @@ pub async fn admin_diagnostics(
         let s = app.session().await?;
         let gateway_info = json!({
             "mode": gateway.signin_mode(),
+            "organizationName": gateway.org_name,
             "organizationDomain": gateway.domain,
             "publicOrigin": gateway.origin,
             "jmapOrigin": gateway.jmap.origin().ascii_serialization(),
             "oauthScopes": gateway.oauth.as_ref().map(|f| f.requested_scopes()),
+            "sessionTimeoutMinutes": gateway.session_secs / 60,
+            "allowAttachmentDownloads": gateway.allow_attachment_downloads,
             "sendingPolicy": if gateway.allowed.iter().any(|a| a == "*") {
                 "all-external-permitted"
             } else {

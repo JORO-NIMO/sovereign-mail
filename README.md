@@ -1,95 +1,126 @@
-# Sovereign Mail · release candidate in validation
+# Sovereign Mail
 
-A Rust webmail gateway for Stalwart, with user-delegated OAuth sign-in, JMAP
-mailbox access, and real SMTP submission. It is not a mail store or an SMTP
-server: Stalwart owns mailbox data, attachments, delivery queues and transport.
-The application has no mailbox database. It authenticates to Stalwart with JMAP,
-and Stalwart owns the mailbox data, submission queue and server-to-server SMTP.
-The frontend uses plain HTML, CSS and JavaScript. No Python or hosted mail APIs. Each organization runs a separate gateway and Stalwart instance; mail, mailboxes, and administrative credentials are not shared across organizations.
+A self-hosted, zero-database Rust webmail gateway for **Stalwart Mail Server**, built for organizations that want full sovereignty over their domain, mail store, policies, and encryption keys.
 
-Production mode uses your organization’s Stalwart sign-in with OAuth authorization code and S256 PKCE. The Rust gateway stays on loopback behind an HTTPS reverse proxy. See [two-server deployment and launch gates](deploy/README.md). Live public delivery and production authentication still require verification on the actual hosts.
+Each organization runs its own independent stack (**Stalwart + Caddy + Sovereign Mail Gateway**) on its own Linux server or VPS. There is no central server, no shared database, and no master admin credential. Organizations exchange real internet email over standard SMTP/STARTTLS (`MX` records) with other Sovereign Mail servers and any external provider (Gmail, Outlook, Proton, Fastmail, etc.), while staff connect from any PC or mobile browser over HTTPS.
 
-## Production operation
+---
 
-The supported targets are Docker Compose and a systemd service on Ubuntu LTS or
-Debian stable. Start with [the deployment guide](docs/PRODUCTION-DEPLOYMENT.md),
-then complete the [domain onboarding](docs/DOMAIN-AND-DNS-ONBOARDING.md) and
-[launch checklist](docs/LAUNCH-CHECKLIST.md). Do not expose the gateway directly:
-it binds to loopback and requires an HTTPS reverse proxy.
+## Key Features
 
-The production gateway never accepts a webmail password. Production sign-in is OAuth
-authorization code with S256 PKCE at the organization-operated Stalwart server.
-`/healthz` and `/readyz` are loopback-only supervisor probes; publish neither
-through the reverse proxy.
+- **User-delegated OAuth 2.1 + S256 PKCE**: The gateway never sees or stores webmail passwords. Tokens stay strictly in memory with sliding idle expiration (`MAIL_SESSION_MINUTES`) and per-session CSRF tokens.
+- **Full JMAP Webmail**:
+  - Standard folders (`Inbox`, `Drafts`, `Sent`, `Archive`, `Junk`, `Trash`) plus hierarchical custom folders (create, rename, nest, and delete with Trash evacuation).
+  - Server-persisted drafts (including retained and uploaded draft attachments), `To` / `Cc` / `Bcc`, `Reply`, `Reply all`, `Forward` (carrying forward existing server blobs), and multi-identity sender alias selection.
+  - Full-text + faceted search (`Unread`, `Flagged`, `Attachments`), bulk actions, and configurable pagination.
+  - Organization directory & address-book autocomplete (`Principal/query`, `ContactCard/query`, and recent correspondents).
+- **Defense-in-Depth Plain-Text Safety**:
+  - Never renders untrusted HTML email or remote tracking images in the browser. HTML-only messages are converted to clean plain text server-side.
+  - Safe attachment downloads (`Content-Disposition: attachment` + `X-Content-Type-Options: nosniff`), or disabled entirely in webmail via `MAIL_ALLOW_ATTACHMENT_DOWNLOADS=false`.
+- **Diagnostics & Transparency**:
+  - **Headers & Thread Inspector**: Inspect `SPF`, `DKIM`, `DMARC` verdicts, `Received` hops, and full JMAP conversation threads.
+  - **Delivery Diagnostics UI**: Per-recipient `EmailSubmission` status and remote SMTP replies (`2xx` accepted, `4xx` deferred, `5xx` rejected).
+  - **Administrator Diagnostics**: Read-only gateway security posture and user-delegated `urn:stalwart:jmap` domain, account, DKIM, certificate, and MTA queue probe.
+- **Per-Organization Policy Controls**:
+  - Own domain or subdomain (`MAIL_ORG_DOMAIN`), custom UI branding (`MAIL_ORG_NAME`), recipient allowlists with domain wildcards (`MAIL_ALLOWED_TO=*` or `*@acme.org,*@partner.org`), session timeout (`MAIL_SESSION_MINUTES`), attachment upload limits, and webmail download toggle (`MAIL_ALLOW_ATTACHMENT_DOWNLOADS`).
 
-## Run the private lab
+---
 
-Requirements: a stable Rust toolchain (tested with Rust 1.100.1), Bash, curl, jq,
-OpenSSL, and the official Stalwart 1.2.4 binary for your OS/architecture. Use
-Linux or a Linux environment such as WSL2 for the lab scripts. Download Stalwart
-from the [official release](https://github.com/stalwartlabs/stalwart/releases/tag/v1.2.4)
-and verify its published checksum. Initial server resource downloads and Cargo
-builds need internet access; the test mail itself does not leave loopback.
+## Production Deployment (Real Internet Mail)
 
-~~~sh
+### Prerequisites
+1. **A domain or subdomain you control** (e.g. `acme.org` or `corp.acme.org`) with access to its DNS zone.
+2. **A Linux server / VPS** (Ubuntu LTS or Debian stable, 2 vCPU / 2–4 GB RAM) with:
+   - Docker Engine + Docker Compose v2 (`docker compose`).
+   - A static public IPv4 address with **Reverse DNS (PTR)** control in your VPS panel.
+   - **Inbound and outbound TCP port 25 unblocked** (confirm with your VPS provider; residential ISPs block port 25).
+   - Open firewall ports: `25`, `465`, `587`, `993`, `80`, `443`.
+
+### 4-Step Setup on Your Server
+
+```sh
+# 1. Clone the repository
+git clone https://github.com/JORO-NIMO/sovereign-mail.git
+cd sovereign-mail
+
+# 2. Generate production config (gateway.env, Caddyfile, Compose override, DNS records) and start the stack
+bash deploy/install.sh \
+  --domain acme.org \
+  --org-name "Acme Corp Mail" \
+  --allowed-to "*" \
+  --session-minutes 20 \
+  --up
+```
+
+3. **Publish DNS & PTR records**: Add the `A`, `MX`, `SPF`, and `DMARC` records printed by `install.sh` (saved in `deploy/live/dns-records.txt`) at your DNS provider, and set the `PTR` record in your VPS panel (`<server-ip> -> mail.acme.org`).
+   - *Cloudflare users*: Set the `mail.<domain>` A record to **DNS Only (grey cloud)** so SMTP port 25 is not blocked.
+
+```sh
+# 4. Bootstrap the domain, OAuth 2.1 PKCE client, directory autocomplete, DKIM key, and first mailbox
+bash deploy/bootstrap-org.sh \
+  --admin-password "<stalwart-admin-password>" \
+  --user alice \
+  --user-name "Alice"
+```
+Publish the **DKIM TXT record** printed by `bootstrap-org.sh` into your DNS zone.
+
+```sh
+# 5. Verify live DNS, PTR, outbound TCP/25, HTTPS TLS, JMAP, and gateway readiness
+bash deploy/doctor.sh --domain acme.org
+```
+
+Once `doctor.sh` passes, remove the temporary `127.0.0.1:8080:8080` bootstrap port from `deploy/compose.yaml` and run:
+```sh
+docker compose -f deploy/compose.yaml -f deploy/live/compose.override.yaml up -d
+```
+
+Staff on any PC or phone can now open **`https://webmail.acme.org`**, sign in through Stalwart OAuth, and exchange real email with anyone on the internet.
+
+---
+
+## Organization Policy Examples (`deploy/live/gateway.env`)
+
+| Use Case | `gateway.env` Configuration |
+|---|---|
+| **Open internet mail** | `MAIL_ALLOWED_TO=*` |
+| **Internal-only organization mail** | `MAIL_ALLOWED_TO=*@acme.org` |
+| **Internal + approved partner domains** | `MAIL_ALLOWED_TO=*@acme.org,*@partner.gov` |
+| **Strict high-security webmail** | `MAIL_SESSION_MINUTES=10` and `MAIL_ALLOW_ATTACHMENT_DOWNLOADS=false` |
+| **Custom organization branding** | `MAIL_ORG_NAME=Acme Corp Mail` |
+
+See [docs/ENVIRONMENT-REFERENCE.md](docs/ENVIRONMENT-REFERENCE.md) for all variables and [deploy/README.md](deploy/README.md) for systemd deployment and connecting two distant organizations.
+
+---
+
+## Local Development & Verification Lab
+
+Requirements: Rust toolchain, Bash, `curl`, `jq`, `openssl`, and the official [Stalwart 1.2.4](https://github.com/stalwartlabs/stalwart/releases/tag/v1.2.4) binary (Linux / WSL2).
+
+```sh
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
 cargo build --locked
-bash lab/release-verify.sh # Requires STALWART_BIN pointing to the verified binary.
+
+# Verify HTTPS edge boundary, OAuth S256 PKCE, host/origin/CSRF checks
 bash lab/production-edge-verify.sh
-STALWART_BIN=/absolute/path/to/stalwart bash lab/run.sh oauth-verify
-STALWART_BIN=/absolute/path/to/stalwart bash lab/run.sh backup-verify
-STALWART_BIN=/absolute/path/to/stalwart bash lab/run.sh tenant-verify
-STALWART_BIN=/absolute/path/to/stalwart bash lab/run.sh tenant-serve
-~~~
 
-The OAuth drill uses Node as a test-only loopback HTTPS reverse proxy and drives the real Stalwart sign-in endpoint. The backup drill restores a generated encrypted backup to a fresh lab store. Neither connects to a public SMTP server.
-To also run the real Chromium browser check, make Playwright available to Node and set `MAIL_OAUTH_BROWSER_CHECK=1` for `oauth-verify`. Set `CHROMIUM` to a trusted local executable if needed.
+# Run full two-organization Stalwart verification suites
+STALWART_BIN=/path/to/stalwart bash lab/run.sh oauth-verify
+STALWART_BIN=/path/to/stalwart bash lab/run.sh tenant-verify
+STALWART_BIN=/path/to/stalwart bash lab/run.sh backup-verify
+STALWART_BIN=/path/to/stalwart bash lab/run.sh tenant-serve
+```
 
-In tenant-serve mode, use the test credentials from the per-organization files in the private directory printed by the launcher. Open Alice at http://127.0.0.1:8081 and Bob at
-http://127.0.0.1:8082. Send to `bob@beta.test`, switch tabs, refresh, open the
-message, and reply. Lab ports 17081–17082 and 17251–17252, plus 8081–8082, must
-be free. Each Stalwart process has an independent RocksDB store. The lab uses
-fixed private SMTP next hops, not public MX records. It applies loopback-only
-listeners before starting the mail services. Ignore lab-only TLS settings for
-all production deployments. Serve mode keeps its private temporary lab logs
-and data after stopping; a successful verify run discards its temporary stores.
+---
 
-Optional browser verification of the original fixed-mailbox lab: make Playwright available to Node and set
-`MAIL_BROWSER_CHECK=1` when running `lab/run.sh verify`. Use `CHROMIUM` to point
-to an installed Chromium binary, or use Playwright's bundled Chromium.
-The application itself doesn't require Node.
+## Documentation
 
-## Prove public delivery from your own server
-
-Use a **separate Stalwart installation**, not either lab node or its test routes.
-
-1. Choose a sending domain or dedicated subdomain you control and a host with a
-   stable public IP and outbound TCP/25. Confirm outbound SMTP with the host
-   before provisioning. Set the hostname A/AAAA and ask the IP owner to set
-   matching PTR. Do not publish an AAAA record for broken IPv6 delivery.
-2. Follow [Stalwart's production setup](https://www.stalwart.email/docs/install/platform/):
-   issue a trusted HTTPS certificate and publish the SPF, DKIM and DMARC
-   records for the test sending domain. Use the actual Stalwart DNS output,
-   not sample records. For receiving replies as well, publish MX for the test
-   domain and allow inbound TCP/25. Do not change a live domain's existing MX
-   to prove outbound delivery. Keep Stalwart's normal direct MX routing.
-3. Create a test mailbox, register the gateway OAuth client and configure the
-   HTTPS reverse proxy as described in [deployment](deploy/README.md).
-   Never point the loopback lab mode at the public internet.
-4. Configure `MAIL_ALLOWED_TO` for the **exact recipient you've confirmed**.
-   Start the candidate from [the example configuration](deploy/gateway.env.example).
-5. Send one plain-text message with a unique subject. “Queued by Stalwart” is
-   not proof of receipt. Check the Stalwart outbound queue and delivery log,
-   then confirm the message in the recipient's Inbox or Junk. Inspect the
-   recipient's headers for SPF, DKIM and DMARC results. If the receiving server
-   accepted it but it isn't visible, investigate filtering. If delivery is
-   deferred, read the SMTP response before retrying. To prove inbound delivery
-   too, reply from that real mailbox and look for the reply in the dashboard.
-
-## Organization administration
-
-See [Organization deployment and governance](GOVERNANCE.md). An organization owner uses its own Stalwart Admin UI to add domains, create mailboxes and manage user access. In production mode, staff authenticate directly at their organization’s Stalwart sign-in page. There is no central mail database or global administration credential in the Rust application.
-
-## Scope
-
-One organization per gateway with separate user sign-in, full JMAP folder management (standard role folders plus hierarchical custom folders with create, rename, move, and trash-evacuated deletion), server-persisted drafts (including retained and uploaded draft attachments), archive/trash/junk/restore/permanent-delete actions, full-text and faceted search with configurable pagination, directory & contact autocomplete (`Principal/query`, `ContactCard/query`, and recent correspondents), `To`/`Cc`/`Bcc` compose, message forwarding with retained blob attachments, multi-identity sender alias & display-name support, safe attachment downloads (`Content-Disposition: attachment` + `nosniff`), server-side HTML-to-plain-text fallback conversion, `SPF`/`DKIM`/`DMARC` header & JMAP conversation thread inspector, per-recipient delivery diagnostics UI (`EmailSubmission` status and remote SMTP replies), read-only administrator diagnostics (`urn:stalwart:jmap` posture & queue probe without storing any gateway admin secret), sliding session renewal with per-session CSRF tokens, structured operational JSON audit logging, and CI lint/test/audit gates. Set `MAIL_ALLOWED_TO=*` only in a verified production deployment: it permits authenticated users to address external recipients but does not make Stalwart an open relay. The gateway defaults to 10 attachments, 10 MiB each and 25 MiB total; configure Stalwart JMAP upload and Email attachment limits at least as high, and deploy malware scanning and retention rules before accepting untrusted files. Organization onboarding is operator-managed through Stalwart, not public self-signup. Public deployment must pass the launch gates. No migration or approval for handling officially classified material.
-The dashboard never renders incoming HTML and does not fetch remote images.
+- [Quick-Start & Two-Server Deployment](deploy/README.md)
+- [Production Deployment Guide](docs/PRODUCTION-DEPLOYMENT.md)
+- [Domain & DNS Onboarding](docs/DOMAIN-AND-DNS-ONBOARDING.md)
+- [Environment Reference](docs/ENVIRONMENT-REFERENCE.md)
+- [Security Architecture](docs/SECURITY-ARCHITECTURE.md)
+- [Governance & Isolation Model](GOVERNANCE.md)
+- [User Guide](docs/USER-GUIDE.md) · [Administrator Guide](docs/ADMINISTRATOR-GUIDE.md)
+- [Launch Checklist](docs/LAUNCH-CHECKLIST.md) · [Backup & Recovery](docs/BACKUP-AND-RECOVERY.md) · [Troubleshooting](docs/TROUBLESHOOTING.md)
