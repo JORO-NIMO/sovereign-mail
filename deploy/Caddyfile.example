@@ -1,5 +1,7 @@
 # One organization host. Replace with the exact MAIL_PUBLIC_ORIGIN hostname.
 webmail.example.org {
+    @private path /healthz /readyz
+    respond @private 404
     header {
         Strict-Transport-Security "max-age=31536000"
         -Server

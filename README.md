@@ -1,11 +1,26 @@
-# Sovereign Mail · production release candidate
+# Sovereign Mail · release candidate in validation
 
-A Rust webmail starter with a three-pane inbox, Sent folder, compose and reply.
+A Rust webmail gateway for Stalwart, with user-delegated OAuth sign-in, JMAP
+mailbox access, and real SMTP submission. It is not a mail store or an SMTP
+server: Stalwart owns mailbox data, attachments, delivery queues and transport.
 The application has no mailbox database. It authenticates to Stalwart with JMAP,
 and Stalwart owns the mailbox data, submission queue and server-to-server SMTP.
 The frontend uses plain HTML, CSS and JavaScript. No Python or hosted mail APIs. Each organization runs a separate gateway and Stalwart instance; mail, mailboxes, and administrative credentials are not shared across organizations.
 
 Production mode uses your organization’s Stalwart sign-in with OAuth authorization code and S256 PKCE. The Rust gateway stays on loopback behind an HTTPS reverse proxy. See [two-server deployment and launch gates](deploy/README.md). Live public delivery and production authentication still require verification on the actual hosts.
+
+## Production operation
+
+The supported targets are Docker Compose and a systemd service on Ubuntu LTS or
+Debian stable. Start with [the deployment guide](docs/PRODUCTION-DEPLOYMENT.md),
+then complete the [domain onboarding](docs/DOMAIN-AND-DNS-ONBOARDING.md) and
+[launch checklist](docs/LAUNCH-CHECKLIST.md). Do not expose the gateway directly:
+it binds to loopback and requires an HTTPS reverse proxy.
+
+The production gateway never accepts a webmail password. Production sign-in is OAuth
+authorization code with S256 PKCE at the organization-operated Stalwart server.
+`/healthz` and `/readyz` are loopback-only supervisor probes; publish neither
+through the reverse proxy.
 
 ## Run the private lab
 
@@ -18,6 +33,7 @@ builds need internet access; the test mail itself does not leave loopback.
 
 ~~~sh
 cargo build --locked
+bash lab/release-verify.sh # Requires STALWART_BIN pointing to the verified binary.
 bash lab/production-edge-verify.sh
 STALWART_BIN=/absolute/path/to/stalwart bash lab/run.sh oauth-verify
 STALWART_BIN=/absolute/path/to/stalwart bash lab/run.sh backup-verify
@@ -75,5 +91,5 @@ See [Organization deployment and governance](GOVERNANCE.md). An organization own
 
 ## Scope
 
-One organization per gateway with separate user sign-in, last 25 Inbox and Sent messages per account, plain-text mail, and configurable file attachments. Set `MAIL_ALLOWED_TO=*` only in a verified production deployment: it permits authenticated users to address external recipients but does not make Stalwart an open relay. The gateway defaults to 10 attachments, 10 MiB each and 25 MiB total; configure Stalwart JMAP upload and Email attachment limits at least as high, and deploy malware scanning and retention rules before accepting untrusted files. Organization onboarding is operator-managed through Stalwart, not public self-signup. Public deployment must pass the launch gates. No migration or approval for handling officially classified material.
+One organization per gateway with separate user sign-in, full JMAP folder management (standard role folders plus hierarchical custom folders with create, rename, move, and trash-evacuated deletion), server-persisted drafts (including retained and uploaded draft attachments), archive/trash/junk/restore/permanent-delete actions, full-text and faceted search with configurable pagination, directory & contact autocomplete (`Principal/query`, `ContactCard/query`, and recent correspondents), `To`/`Cc`/`Bcc` compose, message forwarding with retained blob attachments, multi-identity sender alias & display-name support, safe attachment downloads (`Content-Disposition: attachment` + `nosniff`), server-side HTML-to-plain-text fallback conversion, `SPF`/`DKIM`/`DMARC` header & JMAP conversation thread inspector, per-recipient delivery diagnostics UI (`EmailSubmission` status and remote SMTP replies), read-only administrator diagnostics (`urn:stalwart:jmap` posture & queue probe without storing any gateway admin secret), sliding session renewal with per-session CSRF tokens, structured operational JSON audit logging, and CI lint/test/audit gates. Set `MAIL_ALLOWED_TO=*` only in a verified production deployment: it permits authenticated users to address external recipients but does not make Stalwart an open relay. The gateway defaults to 10 attachments, 10 MiB each and 25 MiB total; configure Stalwart JMAP upload and Email attachment limits at least as high, and deploy malware scanning and retention rules before accepting untrusted files. Organization onboarding is operator-managed through Stalwart, not public self-signup. Public deployment must pass the launch gates. No migration or approval for handling officially classified material.
 The dashboard never renders incoming HTML and does not fetch remote images.

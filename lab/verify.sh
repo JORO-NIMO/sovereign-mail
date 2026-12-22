@@ -33,3 +33,17 @@ code=$(jq -nc '{to:"outside@example.org",subject:"blocked",text:"never submitted
    curl_local -o /dev/null -w '%{http_code}' -H "Origin: $a" -H "X-Mail-CSRF: $(token "$a")" -H 'Content-Type: application/json' --data-binary @- "$a/api/send")
 [[ "$code" == 403 ]] && printf 'PASS: recipient outside the lab allowlist is blocked.\n'
 [[ "$code" == 403 ]]
+folder_id=$(jq -nc '{name:"Operations"}' |
+   curl_local -f -H "Origin: $a" -H "X-Mail-CSRF: $(token "$a")" -H 'Content-Type: application/json' --data-binary @- "$a/api/folders" | jq -er .id)
+jq -nc --arg id "$folder_id" '{id:$id,name:"Operations Archive"}' |
+   curl_local -f -H "Origin: $a" -H "X-Mail-CSRF: $(token "$a")" -H 'Content-Type: application/json' --data-binary @- "$a/api/folders/update" | jq -e '.updated==true' >/dev/null
+jq -nc --arg id "$folder_id" '{id:$id,evacuate_to_trash:true}' |
+   curl_local -f -H "Origin: $a" -H "X-Mail-CSRF: $(token "$a")" -H 'Content-Type: application/json' --data-binary @- "$a/api/folders/delete" | jq -e '.deleted==true' >/dev/null
+draft_id=$(jq -nc '{to:"bob@beta.test",subject:"Lab draft",text:"Saved in Stalwart"}' |
+   curl_local -f -H "Origin: $a" -H "X-Mail-CSRF: $(token "$a")" -H 'Content-Type: application/json' --data-binary @- "$a/api/drafts" | jq -er .id)
+jq -nc --arg id "$draft_id" '{id:$id}' |
+   curl_local -f -H "Origin: $a" -H "X-Mail-CSRF: $(token "$a")" -H 'Content-Type: application/json' --data-binary @- "$a/api/drafts/delete" | jq -e '.deleted==true' >/dev/null
+curl_local -f "$a/api/directory?q=bob" | jq -e '.entries | length >= 1' >/dev/null
+curl_local -f "$a/api/submissions" | jq -e 'has("supported")' >/dev/null
+curl_local -f "$a/api/admin/diagnostics" | jq -e '.gateway.sendingPolicy == "restricted-allowlist"' >/dev/null
+printf 'PASS: folders, drafts, directory autocomplete, delivery diagnostics, and admin posture endpoints verified.\n'

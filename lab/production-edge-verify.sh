@@ -22,6 +22,13 @@ for ((i=0;i<30;i++)); do req -f "$internal/" >"$d/index" 2>/dev/null && break; s
 csrf=$(sed -n 's/.*name="mail-csrf" content="\([a-f0-9]*\)".*/\1/p' "$d/index")
 grep -q 'name="mail-interactive" content="oauth"' "$d/index"
 [[ -n "$csrf" && "$(status "$internal/api/mail")" == 401 ]]
+[[ "$(status "$internal/api/session")" == 401 ]]
+[[ "$(status "$internal/api/directory")" == 401 ]]
+[[ "$(status "$internal/api/submissions")" == 401 ]]
+[[ "$(status "$internal/api/admin/diagnostics")" == 401 ]]
+[[ "$(status "$internal/api/attachments/msg1/blob1")" == 401 ]]
+[[ "$(curl --noproxy '*' -sS -o /dev/null -w '%{http_code}' "$internal/healthz")" == 204 ]]
+[[ "$(curl --noproxy '*' -sS -o /dev/null -w '%{http_code}' "$internal/readyz")" == 204 ]]
 [[ "$(status -H 'Origin: https://unrelated.example.net' -H "X-Mail-CSRF: $csrf" -d '{}' "$internal/api/oauth/start")" == 403 ]]
 [[ "$(status -H "Origin: $origin" -H "X-Mail-CSRF: $csrf" -H 'content-type: application/json' -d '{"email":"x@example.org","password":"ignored"}' "$internal/api/login")" == 404 ]]
 req -f -D "$d/headers" -H "Origin: $origin" -H "X-Mail-CSRF: $csrf" -d '{}' "$internal/api/oauth/start" |

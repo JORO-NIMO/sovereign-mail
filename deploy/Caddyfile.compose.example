@@ -1,0 +1,23 @@
+# Replace both example hostnames before deployment. Caddy obtains and renews
+# certificates only after public DNS points at this server.
+webmail.example.org {
+    @private path /healthz /readyz
+    respond @private 404
+    header {
+        Strict-Transport-Security "max-age=31536000"
+        -Server
+    }
+    reverse_proxy 127.0.0.1:8081
+}
+
+# Stalwart controls its own HTTPS application behind Caddy. Mail protocol TLS
+# remains terminated by Stalwart on its dedicated mail ports.
+mail.example.org {
+    header -Server
+    reverse_proxy https://stalwart:443 {
+        header_up Host mail.example.org
+        transport http {
+            tls_server_name mail.example.org
+        }
+    }
+}

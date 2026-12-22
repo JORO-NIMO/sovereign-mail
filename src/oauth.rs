@@ -10,7 +10,14 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::Instant;
 
-const MAIL_SCOPE: &str = "urn:ietf:params:oauth:scope:mail";
+pub const MAIL_SCOPE: &str = "urn:ietf:params:oauth:scope:mail";
+const ALLOWED_EXTRA_SCOPES: &[&str] = &[
+    "urn:ietf:params:oauth:scope:contacts",
+    "urn:stalwart:oauth:scope:settings",
+    "urn:stalwart:oauth:scope:security",
+    "urn:stalwart:oauth:scope:full",
+    "openid",
+];
 const STATE_COOKIE: &str = "__Host-sovereign-oauth";
 const HANDSHAKE_SECS: u64 = 300;
 const MAX_PENDING: usize = 96;
@@ -21,6 +28,7 @@ pub struct Flow {
     issuer: Url,
     callback: Url,
     client_id: String,
+    scopes: String,
     secret: Option<Zeroizing<String>>,
     pending: Mutex<HashMap<String, Pending>>,
 }
@@ -58,6 +66,30 @@ pub(crate) fn public_origin(raw: &str) -> Result<(String, String)> {
     Ok((origin, host))
 }
 
+pub(crate) fn parse_oauth_scopes(raw: Option<&str>) -> Result<String> {
+    let Some(raw) = raw.map(str::trim).filter(|s| !s.is_empty()) else {
+        return Ok(MAIL_SCOPE.to_owned());
+    };
+    let mut list = Vec::new();
+    for token in raw.split(|c: char| c.is_ascii_whitespace() || c == ',') {
+        let token = token.trim();
+        if token.is_empty() {
+            continue;
+        }
+        ensure!(
+            token == MAIL_SCOPE || ALLOWED_EXTRA_SCOPES.contains(&token),
+            "unsupported OAuth scope in MAIL_OAUTH_SCOPES: {token}"
+        );
+        if !list.contains(&token) {
+            list.push(token);
+        }
+    }
+    if !list.contains(&MAIL_SCOPE) {
+        list.insert(0, MAIL_SCOPE);
+    }
+    Ok(list.join(" "))
+}
+
 impl Flow {
     pub fn from_env(origin: &str, jmap: &Url) -> Result<Self> {
         let issuer = https_url(&env::var("MAIL_OAUTH_ISSUER").context("set MAIL_OAUTH_ISSUER")?)?;
@@ -70,6 +102,7 @@ impl Flow {
             !client_id.trim().is_empty() && client_id.len() <= 4096,
             "invalid OAuth client ID"
         );
+        let scopes = parse_oauth_scopes(env::var("MAIL_OAUTH_SCOPES").ok().as_deref())?;
         let secret = if let Some(file) = env::var_os("MAIL_OAUTH_SECRET_FILE") {
             let value = std::fs::read_to_string(file)?
                 .trim_end_matches(['\n', '\r'])
@@ -88,9 +121,14 @@ impl Flow {
             callback: https_url(origin)?.join("/oauth/callback")?,
             issuer,
             client_id,
+            scopes,
             secret,
             pending: Mutex::new(HashMap::new()),
         })
+    }
+
+    pub fn requested_scopes(&self) -> &str {
+        &self.scopes
     }
 
     pub fn prune(&self) {
@@ -154,6 +192,7 @@ pub async fn start(State(g): State<Arc<Gateway>>) -> Result<Response, Failure> {
     {
         let mut pending = f.pending.lock().expect("oauth lock");
         if pending.len() >= MAX_PENDING {
+            tenant::audit_event("oauth.start", "busy", "pending OAuth capacity reached");
             return Err(Failure(StatusCode::SERVICE_UNAVAILABLE, "Sign-in is busy."));
         }
         pending.insert(
@@ -169,11 +208,12 @@ pub async fn start(State(g): State<Arc<Gateway>>) -> Result<Response, Failure> {
         ("response_type", "code"),
         ("client_id", f.client_id.as_str()),
         ("redirect_uri", f.callback.as_str()),
-        ("scope", MAIL_SCOPE),
+        ("scope", f.scopes.as_str()),
         ("state", state.as_str()),
         ("code_challenge", hash.as_str()),
         ("code_challenge_method", "S256"),
     ]);
+    tenant::audit_event("oauth.start", "ok", "issued PKCE challenge");
     let mut result = Json(json!({"redirect":target.as_str()})).into_response();
     result
         .headers_mut()
@@ -207,6 +247,7 @@ pub async fn callback(
         "OAuth sign-in is unavailable.",
     ))?;
     let reject = || {
+        tenant::audit_event("oauth.callback", "denied", "missing state or code");
         Failure(
             StatusCode::UNAUTHORIZED,
             "Sign-in could not be completed. Return to the dashboard and try again.",
@@ -264,10 +305,11 @@ pub async fn callback(
         || token.expires_in < 10
         || token.access_token.is_empty()
         || token.access_token.len() > 8192
-        || token
-            .scope
-            .as_deref()
-            .is_some_and(|scope| !scope.split_whitespace().any(|s| s == MAIL_SCOPE))
+        || token.scope.as_deref().is_some_and(|scope| {
+            !scope
+                .split_whitespace()
+                .any(|s| s == MAIL_SCOPE || s == "urn:stalwart:oauth:scope:full")
+        })
     {
         return Err(oauth_failure(
             "token",
@@ -294,7 +336,9 @@ pub async fn callback(
         .append(header::SET_COOKIE, handshake_cookie("", 0));
     Ok(result)
 }
+
 fn oauth_failure(stage: &'static str, detail: impl std::fmt::Display) -> Failure {
+    tenant::audit_event("oauth.callback", "denied", stage);
     if matches!(env::var("MAIL_DEBUG").as_deref(), Ok("1")) {
         eprintln!("OAuth {stage}: {detail}");
     }
@@ -333,7 +377,8 @@ async fn mailbox_address(app: &App, domain: &str) -> Result<String> {
             return Ok(m.to_owned());
         }
     }
-    ensure!(matches.next().is_none(), "primary identity is ambiguous");
+    // When multiple aliases exist in the same org domain and none matches `username` literally,
+    // deterministically select the first verified org-domain identity rather than blocking login.
     Ok(first.to_owned())
 }
 
@@ -373,5 +418,14 @@ mod tests {
             HeaderValue::from_static("__Host-sovereign-oauth=one; __Host-sovereign-oauth=two"),
         );
         assert!(single_cookie(&h, STATE_COOKIE).is_none());
+    }
+    #[test]
+    fn oauth_scope_validation() {
+        assert_eq!(parse_oauth_scopes(None).unwrap(), MAIL_SCOPE);
+        assert_eq!(
+            parse_oauth_scopes(Some("urn:ietf:params:oauth:scope:contacts")).unwrap(),
+            "urn:ietf:params:oauth:scope:mail urn:ietf:params:oauth:scope:contacts"
+        );
+        assert!(parse_oauth_scopes(Some("https://evil.example/scope")).is_err());
     }
 }

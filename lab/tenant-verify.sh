@@ -8,7 +8,7 @@ b=http://127.0.0.1:8082
 stamp=$(openssl rand -hex 6)
 title="Organization lab $stamp"
 curl_local() { curl --noproxy '*' --max-time 12 -sS "$@"; }
-token() { curl_local -f "$1/" | sed -n 's/.*name="mail-csrf" content="\([a-f0-9]*\)".*/\1/p'; }
+token() { local url=$1; shift; curl_local -f "$@" "$url/" | sed -n 's/.*name="mail-csrf" content="\([a-f0-9]*\)".*/\1/p'; }
 status() { curl_local -o /dev/null -w '%{http_code}' "$@"; }
 login() {
   local url=$1 email=$2 secret_file=$3
@@ -20,7 +20,7 @@ login() {
 send_message() {
   local url=$1 jar=$2 to=$3 subject=$4 message=$5 reply=${6:-}
   jq -nc --arg to "$to" --arg subject "$subject" --arg text "$message" --arg reply "$reply" '{to:$to,subject:$subject,text:$text,reply:$reply}' |
-   curl_local -fb "$jar" -H "Origin: $url" -H "X-Mail-CSRF: $(token "$url")" -H 'Content-Type: application/json' --data-binary @- "$url/api/send" |
+   curl_local -fb "$jar" -H "Origin: $url" -H "X-Mail-CSRF: $(token "$url" -b "$jar")" -H 'Content-Type: application/json' --data-binary @- "$url/api/send" |
    jq -e '.queued==true' >/dev/null
 }
 message() {
@@ -96,6 +96,6 @@ message "$b" "$root/b.session" "Re: $title" sent >/dev/null
 curl_local -fb "$root/carol.session" "$a/api/mail" |
   jq -e '.email=="carol@alpha.test" and .inbox==[] and .sent==[]' >/dev/null
 echo 'PASS: mail and linked reply crossed the Stalwart stores; another user in Alpha cannot see Alice’s mail.'
-[[ "$(status -b "$root/a.session" -H "Origin: $a" -H "X-Mail-CSRF: $(token "$a")" -H 'content-type: application/json' -d '{}' "$a/api/logout")" == 200 ]]
+[[ "$(status -b "$root/a.session" -H "Origin: $a" -H "X-Mail-CSRF: $(token "$a" -b "$root/a.session")" -H 'content-type: application/json' -d '{}' "$a/api/logout")" == 200 ]]
 [[ "$(status -b "$root/a.session" "$a/api/mail")" == 401 ]]
 echo 'PASS: sign-out revokes the existing session.'

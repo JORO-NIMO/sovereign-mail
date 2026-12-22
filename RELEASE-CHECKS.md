@@ -1,9 +1,11 @@
 # Release evidence
 
-This commit was tested in disposable local/cloud fixtures. It is not approval
-to put live or officially classified mail on the system.
+Release approval is pending. The historical checks below are not evidence that
+the current expanded source tree passed integration or public deployment tests.
+Run `STALWART_BIN=/verified/path/stalwart bash lab/release-verify.sh` on Linux
+and retain the results for the exact release revision.
 
-## Passed in test infrastructure
+## Historical test infrastructure results (must be repeated)
 
 - Rust unit tests, including OAuth S256 and origin handling.
 - HTTPS-mode rejects unauthenticated inbox access, the password fallback,
@@ -19,6 +21,11 @@ to put live or officially classified mail on the system.
 
 ## Still required before inviting organizations
 
+- Run the current CI gate against this release candidate. The expanded JMAP
+  folder, draft, attachment, directory, delivery-diagnostics, and administrator
+  diagnostics flows must be exercised against the pinned real Stalwart version
+  on Linux. An Ubuntu WSL Rust/GCC environment is available for local validation;
+  native Windows Rust still requires its linker to be installed.
 - Repeat these checks on both actual hosts using their certificate and DNS
   configuration. Verify public bidirectional SMTP, SPF, DKIM, DMARC, PTR,
   blocked relaying, bounces/retries and a monitored recovery drill.

@@ -1,24 +1,283 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="mail-interactive" content="MAIL_INTERACTIVE_PLACEHOLDER"><meta name="mail-csrf" content="MAIL_CSRF_PLACEHOLDER"><title>Sovereign Mail</title>
-<link rel="icon" type="image/png" href="/assets/sovereign-mail-favicon.png">
-<link rel="stylesheet" href="/app.css"><script defer src="/app.js"></script></head>
-<body><main><aside><header><img class="brand-logo" src="/assets/sovereign-mail-logo.png" alt=""><div><strong>Sovereign Mail</strong><small>YOUR MAIL. YOUR CONTROL.</small></div></header>
-<button class="primary" id="compose">＋ Compose</button>
-<nav aria-label="Mail folders"><button id="inbox" aria-pressed="true">Inbox <span id="count"></span></button><button id="junk" aria-pressed="false">Junk</button><button id="sent" aria-pressed="false">Sent</button></nav>
-<footer><span class="dot"></span><span id="account">Connecting…</span></footer><button id="logout" class="quiet" hidden>Sign out</button></aside>
-<section class="list" aria-labelledby="folder"><div class="top"><h1 id="folder">Inbox</h1><button id="refresh" class="quiet">Refresh</button></div><div id="messages"></div></section>
-<section class="reading" aria-label="Message"><div id="reader" class="empty"><span class="mark">✉</span><h2>Select a message</h2><p>Choose an email from the list to read or reply.</p></div></section></main>
-<p id="status" role="status" hidden></p>
-<dialog id="sign-in"><form id="login"><div class="top"><h2>Sign in to your mail</h2></div>
-<div id="password-login"><p class="intro">Use the address and mailbox app password issued by your organization.</p>
-<label>Mailbox address<input type="email" name="email" autocomplete="username" required maxlength="254"></label>
-<label>Mailbox app password<input type="password" name="password" autocomplete="current-password" required maxlength="1024"></label>
-<button id="login-button" class="primary">Sign in</button></div><div id="oauth-login" hidden><p class="intro">Continue to your organization’s mail server to sign in.</p><button type="button" class="primary" id="oauth-button">Continue to secure sign-in</button></div><p id="login-status" role="status"></p></form></dialog>
-<dialog id="draft"><form id="form"><div class="top"><h2 id="draft-title">New message</h2><button class="quiet" type="button" id="close" aria-label="Close compose">×</button></div>
-<label>To <input type="email" name="to" required autocomplete="off"></label>
-<label>Subject <input name="subject" required maxlength="200"></label>
-<label>Message <textarea name="text" required maxlength="12000" rows="8"></textarea></label>
-<label>Attachments <input id="attachments" type="file" name="attachments" multiple><small id="attachment-help">Up to 10 files, 10 MB each, 25 MB total. Files are handled by your organization’s mail server and policy.</small></label>
-<input type="hidden" name="reply"><p id="draft-status" role="status"></p><button id="send" class="primary">Send message</button></form></dialog>
-</body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="mail-interactive" content="MAIL_INTERACTIVE_PLACEHOLDER">
+  <meta name="mail-csrf" content="MAIL_CSRF_PLACEHOLDER">
+  <title>Sovereign Mail</title>
+  <link rel="icon" type="image/png" href="/assets/sovereign-mail-favicon.png">
+  <link rel="stylesheet" href="/app.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <div id="session-banner" class="session-banner" role="alert" hidden>
+    <span id="session-banner-text">Your session will expire soon.</span>
+    <button type="button" id="extend-session" class="quiet">Extend session</button>
+  </div>
+
+  <main>
+    <aside>
+      <header>
+        <img class="brand-logo" src="/assets/sovereign-mail-logo.png" alt="">
+        <div>
+          <strong>Sovereign Mail</strong>
+          <small>YOUR MAIL. YOUR CONTROL.</small>
+        </div>
+      </header>
+
+      <button class="primary" id="compose" type="button">＋ Compose</button>
+
+      <div class="sidebar-group">
+        <div class="sidebar-head">
+          <span>Mailboxes</span>
+          <button class="link-btn" id="new-folder" type="button" title="Create folder">＋ Folder</button>
+        </div>
+        <nav id="folders" aria-label="Mail folders"></nav>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-head"><span>Diagnostics</span></div>
+        <nav class="tools-nav" aria-label="Diagnostics and administration">
+          <button id="open-delivery" type="button">Delivery diagnostics</button>
+          <button id="open-admin" type="button">Administrator diagnostics</button>
+        </nav>
+      </div>
+
+      <footer>
+        <span class="dot" id="conn-dot"></span>
+        <span id="account">Connecting…</span>
+      </footer>
+      <button id="logout" class="quiet" type="button" hidden>Sign out</button>
+    </aside>
+
+    <section class="list" aria-labelledby="folder">
+      <div class="top">
+        <div class="folder-title-wrap">
+          <h1 id="folder">Inbox</h1>
+          <span id="folder-meta" class="badge"></span>
+        </div>
+        <div class="top-controls">
+          <button id="edit-folder" class="quiet" type="button" hidden title="Rename or delete custom folder">Manage</button>
+          <button id="refresh" class="quiet" type="button">Refresh</button>
+        </div>
+      </div>
+
+      <form id="search" class="search" role="search">
+        <input id="query" type="search" maxlength="256" placeholder="Search folder…" aria-label="Search messages">
+        <select id="filter-facet" aria-label="Filter messages">
+          <option value="all">All</option>
+          <option value="unread">Unread</option>
+          <option value="flagged">Flagged</option>
+          <option value="attachments">Attachments</option>
+        </select>
+        <button class="quiet" type="submit">Search</button>
+        <button class="quiet" type="button" id="clear-search" hidden title="Clear search">×</button>
+      </form>
+
+      <div class="bulk-bar">
+        <label class="select-all-label">
+          <input type="checkbox" id="select-all" aria-label="Select all on page">
+          <span id="selection-count">Select page</span>
+        </label>
+        <label class="page-size-label">
+          Show
+          <select id="page-size" aria-label="Messages per page">
+            <option value="10">10</option>
+            <option value="25" selected>25</option>
+            <option value="50">50</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="actions" id="actions" hidden>
+        <button type="button" data-action="read">Read</button>
+        <button type="button" data-action="unread">Unread</button>
+        <button type="button" data-action="flag">Flag</button>
+        <button type="button" data-action="unflag">Unflag</button>
+        <button type="button" data-action="archive" id="act-archive">Archive</button>
+        <button type="button" data-action="trash" id="act-trash">Trash</button>
+        <button type="button" data-action="restore" id="act-restore" hidden>Restore</button>
+        <button type="button" data-action="junk" id="act-junk">Junk</button>
+        <button type="button" data-action="notJunk" id="act-notjunk" hidden>Not junk</button>
+        <button type="button" data-action="destroy" id="act-destroy" class="danger-btn" hidden>Delete forever</button>
+        <select id="move-target" aria-label="Move selected messages to folder">
+          <option value="">Move to…</option>
+        </select>
+      </div>
+
+      <div id="messages" role="list"></div>
+
+      <div class="pager">
+        <button id="previous" class="quiet" type="button">Previous</button>
+        <span id="page-status">0 of 0</span>
+        <button id="next" class="quiet" type="button">Next</button>
+      </div>
+    </section>
+
+    <section class="reading" aria-label="Message">
+      <div id="reader" class="empty">
+        <span class="mark">✉</span>
+        <h2>Select a message</h2>
+        <p>Choose an email from the list to read, inspect headers, or reply.</p>
+      </div>
+    </section>
+  </main>
+
+  <p id="status" role="status" hidden></p>
+
+  <!-- Sign-In Modal -->
+  <dialog id="sign-in">
+    <form id="login">
+      <div class="top">
+        <h2>Sign in to your mail</h2>
+      </div>
+      <div id="password-login">
+        <p class="intro">Use the address and mailbox app password issued by your organization.</p>
+        <label>Mailbox address
+          <input type="email" name="email" autocomplete="username" required maxlength="254">
+        </label>
+        <label>Mailbox app password
+          <input type="password" name="password" autocomplete="current-password" required maxlength="1024">
+        </label>
+        <button id="login-button" class="primary" type="submit">Sign in</button>
+      </div>
+      <div id="oauth-login" hidden>
+        <p class="intro">Continue to your organization’s mail server. Sovereign Mail never receives your password.</p>
+        <button type="button" class="primary" id="oauth-button">Continue to secure sign-in</button>
+      </div>
+      <p id="login-status" role="status"></p>
+    </form>
+  </dialog>
+
+  <!-- Compose, Reply, Forward & Draft Modal -->
+  <dialog id="draft" class="wide-dialog">
+    <form id="form">
+      <div class="top">
+        <h2 id="draft-title">New message</h2>
+        <button class="quiet" type="button" id="close" aria-label="Close compose">×</button>
+      </div>
+
+      <label id="identity-wrap" hidden>From
+        <select id="identity-select" name="identity_email"></select>
+      </label>
+
+      <div class="autocomplete-field">
+        <label for="to-input">To</label>
+        <input id="to-input" type="text" name="to" required autocomplete="off" placeholder="recipient@organization.org">
+        <div id="to-suggestions" class="suggestions" role="listbox" hidden></div>
+        <small>Separate multiple addresses with commas. Autocomplete searches your organization directory and contacts.</small>
+      </div>
+
+      <div class="autocomplete-field">
+        <label for="cc-input">Cc</label>
+        <input id="cc-input" type="text" name="cc" autocomplete="off" placeholder="Optional comma-separated Cc addresses">
+        <div id="cc-suggestions" class="suggestions" role="listbox" hidden></div>
+      </div>
+
+      <div class="autocomplete-field">
+        <label for="bcc-input">Bcc</label>
+        <input id="bcc-input" type="text" name="bcc" autocomplete="off" placeholder="Optional comma-separated Bcc addresses">
+        <div id="bcc-suggestions" class="suggestions" role="listbox" hidden></div>
+      </div>
+
+      <label>Subject
+        <input name="subject" required maxlength="200">
+      </label>
+
+      <label>Message
+        <textarea name="text" required maxlength="24000" rows="9"></textarea>
+      </label>
+
+      <div id="retained-attachments" class="retained-blobs" hidden></div>
+
+      <label>Attachments
+        <input id="attachments" type="file" name="attachments" multiple>
+        <small id="attachment-help">Up to 10 files, 10 MB each, 25 MB total. Files are handled by your organization’s mail server and policy.</small>
+      </label>
+
+      <input type="hidden" name="reply">
+      <input type="hidden" name="draft_id">
+      <input type="hidden" name="forward_of">
+
+      <p id="draft-status" role="status"></p>
+
+      <div class="dialog-actions">
+        <button id="discard-draft" type="button" class="quiet danger-btn" hidden>Discard draft</button>
+        <span class="spacer"></span>
+        <button id="save-draft" type="button" class="quiet">Save draft</button>
+        <button id="send" class="primary" type="submit">Send message</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Folder Management Modal -->
+  <dialog id="folder-dialog">
+    <form id="folder-form">
+      <div class="top">
+        <h2 id="folder-dialog-title">New folder</h2>
+        <button class="quiet" type="button" id="folder-close" aria-label="Close folder manager">×</button>
+      </div>
+      <input type="hidden" id="folder-edit-id">
+      <label>Folder name
+        <input id="folder-name-input" type="text" required maxlength="128" placeholder="e.g. Operations">
+      </label>
+      <label>Parent folder
+        <select id="folder-parent-select">
+          <option value="">(Top level)</option>
+        </select>
+      </label>
+      <div id="folder-delete-zone" class="danger-zone" hidden>
+        <p><strong>Delete this folder</strong></p>
+        <label class="inline-check">
+          <input type="checkbox" id="folder-evacuate" checked>
+          Move any messages inside this folder to Trash before deleting
+        </label>
+        <button type="button" id="delete-folder-btn" class="quiet danger-btn">Delete folder</button>
+      </div>
+      <p id="folder-status" role="status" class="error-text"></p>
+      <div class="dialog-actions">
+        <span class="spacer"></span>
+        <button type="button" class="quiet" id="folder-cancel">Cancel</button>
+        <button type="submit" class="primary" id="folder-save">Save folder</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Delivery Diagnostics Modal -->
+  <dialog id="delivery-dialog" class="wide-dialog">
+    <div class="dialog-body">
+      <div class="top">
+        <h2>Delivery diagnostics</h2>
+        <div class="top-controls">
+          <button class="quiet" type="button" id="refresh-delivery">Refresh</button>
+          <button class="quiet" type="button" id="close-delivery" aria-label="Close delivery diagnostics">×</button>
+        </div>
+      </div>
+      <p class="diag-note">
+        “Submitted” or “Queued by Stalwart” confirms handoff to your organization’s mail server—not inbox receipt.
+        Inspect per-recipient JMAP submission states and remote SMTP replies below.
+      </p>
+      <div id="delivery-content" class="diag-scroll"></div>
+    </div>
+  </dialog>
+
+  <!-- Administrator Diagnostics Modal -->
+  <dialog id="admin-dialog" class="wide-dialog">
+    <div class="dialog-body">
+      <div class="top">
+        <h2>Administrator diagnostics</h2>
+        <div class="top-controls">
+          <button class="quiet" type="button" id="refresh-admin">Refresh</button>
+          <button class="quiet" type="button" id="close-admin" aria-label="Close administrator diagnostics">×</button>
+        </div>
+      </div>
+      <p class="diag-note">
+        Read-only gateway posture and user-delegated Stalwart management probe (<code>urn:stalwart:jmap</code>).
+        The Rust gateway holds no global administrator secret.
+      </p>
+      <div id="admin-content" class="diag-scroll"></div>
+    </div>
+  </dialog>
+</body>
+</html>

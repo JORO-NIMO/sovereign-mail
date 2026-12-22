@@ -1,0 +1,9 @@
+.git
+target
+.lab
+.env
+.env.*
+deploy/*.env
+*.pem
+*.key
+*.log

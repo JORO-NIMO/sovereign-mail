@@ -1,68 +1,58 @@
-# Deployment on two independently operated servers
+# Quick-start production deployment (real internet mail)
 
-This is a release candidate, not an attestation of security or live delivery.
-Complete the checks below on the actual hosts before onboarding organizations.
+Each organization deploys its own independent Stalwart + Caddy + Rust gateway
+stack on a Linux server or VPS with a static public IPv4 address, outbound and
+inbound TCP/25, and a domain you control. Once DNS is published, users on any
+PC, phone, or server anywhere in the world open `https://webmail.<your-domain>`
+in a browser and exchange real SMTP mail with any other Sovereign Mail server or
+external provider (Gmail, Outlook, Proton, Fastmail, etc.).
 
-## Repeat once per organization
+## 4-step deployment on Ubuntu LTS or Debian stable
 
-Use one host/VM (not another organization's container) and one independently
-controlled Stalwart instance, domain, admin account and backup key. Choose
-`mail.<domain>` for Stalwart and `webmail.<domain>` for the Rust gateway;
-confirm you have authority over the DNS zone and can set reverse DNS through
-the infrastructure provider. Do not publish DNS while still on the lab.
+```sh
+# 1. Generate production gateway.env, Caddyfile, Compose override, and DNS records
+bash deploy/install.sh --domain acme.org --up
 
-1. Provision a supported Linux server with persistent storage, outbound
-   TCP/25 enabled and a stable public IP. Set A, optionally AAAA only for
-   working IPv6, and matching PTR. Install and patch Stalwart using its
-   official platform docs. Keep its setup/recovery port private.
-2. Enable trusted HTTPS for Stalwart, and publish its generated MX, SPF,
-   DKIM and DMARC records. Avoid editing existing production MX until a
-   separately planned cutover. Inbound port 25 must reach Stalwart, not
-   the Rust app or Caddy. Review submission, relay, and firewall rules.
-3. In the organization's Stalwart admin UI, register an OAuth client
-   limited to the mail scope, authorization-code grant only, and the exact
-   `https://webmail.<domain>/oauth/callback` redirect URI. Use no other
-   redirects or broad/full scope. A public client uses S256 PKCE; an
-   optional confidential secret is read from a protected file. Configure
-   users and dedicated admin access in Stalwart. Do not enter administrator
-   credentials into the dashboard.
-4. Build using `cargo build --release --locked` in a clean source checkout.
-   Install the binary, create a dedicated unprivileged service account, and
-   copy/adapt the example environment and systemd service. Keep the
-   environment and client secret files readable only by the service and
-   operators. Do not add them to Git. Keep the Rust listener on loopback.
-5. Install the Caddy example with your Webmail hostname and valid DNS.
-   Ensure nothing else exposes the loopback export. Keep the exact public
-   Host, use HTTPS only, and never log OAuth callbacks, cookies, headers or
-   app secrets. Put an edge rate limit/WAF on sign-in in addition to the
-   gateway cap. Use normal firewall protections and keep the OS patched.
+# 2. Publish the printed A, MX, SPF, DMARC, and PTR records at your DNS/VPS provider
 
-## Launch gates
+# 3. Register the domain, OAuth 2.1 PKCE client, directory autocomplete, and first user
+#    (also prints Stalwart's generated DKIM TXT record to add to your DNS zone)
+bash deploy/bootstrap-org.sh --admin-password "<stalwart-admin-password>" --user alice --user-name "Alice"
 
-- In a browser, log in through Stalwart with an ordinary mailbox. Confirm
-  that Rust does not ask for a password, the callback uses the correct
-  host, sign-out clears the local session, and no secret appears in logs.
-- Verify that org B's operator and users cannot reach org A's management
-  or data. Add a second user to each organization and test isolation,
-  deactivation and notification of access changes. Check no open relay.
-- Exchange messages both ways between the actual hosts. Confirm the
-  recipient's mailbox and inspect authenticated delivery headers. Check
-  a third independent mailbox, bounces, wrong recipient behavior, queue
-  retries and Spam. Document provider TCP/25 and reverse DNS. A remote
-  SMTP 250 or app “queued” status is not proof of inbox receipt.
-- Set mailbox, log, backup retention and deletion policies. Restore an
-  encrypted backup onto a separate isolated host and validate recovery
-  and data deletion policy. Configure monitoring and escalation for disk
-  capacity, mail queue, TLS expiry, health checks, and patch advisories.
-- Review identity, any administrative APIs, abuse controls, dependency
-  scan, secret storage, and recovery procedures before inviting real users.
-  Do not handle officially classified information without the responsible
-  authority's approval and operating procedures.
+# 4. Verify live DNS, PTR, outbound TCP/25, HTTPS TLS, JMAP, and gateway readiness
+bash deploy/doctor.sh --domain acme.org
+```
 
-The cloud acceptance tests exercise the OAuth exchange and browser UI using a disposable Stalwart instance and a private test CA. They do not prove your public DNS, authentication or deliverability.
+> **Note:** After bootstrapping Stalwart, remove the loopback `127.0.0.1:8080:8080`
+> port mapping from `deploy/compose.yaml` and run
+> `docker compose -f deploy/compose.yaml -f deploy/live/compose.override.yaml up -d`.
 
-The gateway holds access tokens only in memory (no refresh tokens) and
-sessions are short-lived. One organization per process per independent
-deployment; do not horizontally scale the gateway without a reviewed
-session design. Rust does not own mail storage. Incoming addresses and
-aliases are provisioned in each organization's Stalwart console.
+## Connecting two distant servers (Organization A <-> Organization B)
+
+Repeat the exact 4 steps above on **Server A** (`org-a.com`) and **Server B**
+(`org-b.com`). No shared database, VPN, or central relay is required:
+- Server A's Stalwart resolves `MX` for `org-b.com` over public DNS and delivers
+  directly over STARTTLS/SMTP TCP/25.
+- Server B's Stalwart verifies Server A's SPF, DKIM, DMARC, and PTR records and
+  delivers into the recipient's mailbox.
+- Staff on any PC or mobile device simply sign in at `https://webmail.org-a.com`
+  or `https://webmail.org-b.com`.
+
+## What if a PC is behind a home/office router (no port 25)?
+
+Residential ISPs block TCP/25 and assign dynamic IPs. To run Sovereign Mail for
+real far-distance mail, host the Docker Compose stack on any small Linux VPS
+(2 vCPU / 2–4 GB RAM) with unblocked TCP/25 and PTR support; staff PCs connect
+over HTTPS (`443`) from anywhere with zero local mail server setup.
+
+## Manual / systemd deployment
+
+1. Install Stalwart using its official platform guide and configure HTTPS, MX,
+   SPF, DKIM, DMARC, and PTR.
+2. Build `cargo build --release --locked` and install
+   `target/release/sovereign-mail` to `/usr/local/bin/sovereign-mail`.
+3. Copy `deploy/gateway.env.example` to `/etc/sovereign-mail/gateway.env`
+   (`root:sovereign-mail`, mode `0640`), install `deploy/sovereign-mail.service`,
+   and enable it with `systemctl enable --now sovereign-mail`.
+4. Install `deploy/Caddyfile.example` with your exact `webmail.<domain>` host.
+5. Complete every item in [docs/LAUNCH-CHECKLIST.md](../docs/LAUNCH-CHECKLIST.md).

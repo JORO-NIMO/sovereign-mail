@@ -1,0 +1,79 @@
+name: sovereign-mail
+
+services:
+  stalwart:
+    image: stalwartlabs/stalwart:v1
+    init: true
+    restart: unless-stopped
+    ports:
+      - "25:25"
+      - "465:465"
+      - "587:587"
+      - "993:993"
+      # Bootstrap only. Remove after initial Stalwart setup.
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - stalwart-etc:/etc/stalwart
+      - stalwart-data:/var/lib/stalwart
+    # Use the official image's health check. Failures must remain failures.
+    logging:
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  gateway:
+    build:
+      context: ..
+      dockerfile: deploy/gateway.Dockerfile
+    restart: unless-stopped
+    env_file:
+      - path: ./gateway.env
+        required: true
+    # Share only Caddy's network namespace: the gateway stays on loopback.
+    network_mode: "service:caddy"
+    depends_on:
+      stalwart:
+        condition: service_healthy
+      caddy:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/sovereign-mail", "--healthcheck"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    logging:
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile.compose.example:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    logging:
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+volumes:
+  stalwart-etc:
+  stalwart-data:
+  caddy-data:
+  caddy-config:

@@ -1,4 +1,6 @@
-/target/
+/target
+/deploy/live/
+/deploy/gateway.env/
 /.lab/
 /.env
 /.env.*
@@ -8,3 +10,5 @@
 *.key
 *app-password*
 *.session
+/deploy/gateway.env
+/deploy/compose.env

@@ -28,7 +28,7 @@ jq -nc --arg id "$client" --arg cb "$origin/oauth/callback" '{
  scopes:{mail:true},grantTypes:{authorizationCode:true}}}},"o"]]}' |
  c -f --netrc-file "$root/admin.netrc" -H 'content-type: application/json' --data-binary @- "$issuer/jmap/" |
  jq -e 'if (.methodResponses[0][1].created.client.id|type)=="string" then true else error(.methodResponses[0][1]|del(.created)|tostring) end' >/dev/null
-env MAIL_DEBUG=1 MAIL_WEB_PORT=8081 MAIL_PUBLIC_ORIGIN="$origin" MAIL_ORG_DOMAIN=alpha.test MAIL_JMAP="$issuer/jmap/session" \
+env MAIL_WEB_PORT=8081 MAIL_PUBLIC_ORIGIN="$origin" MAIL_ORG_DOMAIN=alpha.test MAIL_JMAP="$issuer/jmap/session" \
  MAIL_OAUTH_ISSUER="$issuer" MAIL_OAUTH_CLIENT_ID="$client" MAIL_ALLOWED_TO=bob@beta.test MAIL_PRIVATE_CA_FILE="$root/ca.pem" \
  "${MAIL_APP_BIN:?set MAIL_APP_BIN}" >"$root/oauth-gateway.log" 2>&1 & pids+=("$!")
 for ((i=0;i<30;i++)); do if c -f "$origin/" >"$root/gateway-index" 2>/dev/null; then break; fi; sleep 1; done
@@ -45,6 +45,8 @@ function walk(x){if(typeof x==="string"&&x.startsWith(origin+"/oauth/callback?")
 walk(data);if(!found){console.error("No OAuth redirect. Response keys:",Object.keys(data),Object.keys(data.data||{}));process.exit(1)} console.log(found);' "$root/auth-response.json" "$origin")
 c -f -L -b "$root/oauth.session" -c "$root/oauth.session" "$callback" >/dev/null
 c -f -b "$root/oauth.session" "$origin/api/mail" | jq -e '.email=="alice@alpha.test" and .inbox==[] and .sent==[]' >/dev/null
+[[ "$(c -o /dev/null -w '%{http_code}' -b "$root/oauth.session" -H "Origin: $origin" -H "X-Mail-CSRF: $csrf" -d '{}' "$origin/api/logout")" == 403 ]]
+csrf=$(c -f -b "$root/oauth.session" "$origin/api/session" | jq -er '.csrf')
 [[ "$(c -o /dev/null -w '%{http_code}' -b "$root/oauth.session" "$callback")" == 401 ]]
 c -f -b "$root/oauth.session" -H "Origin: $origin" -H "X-Mail-CSRF: $csrf" -d '{}' "$origin/api/logout" | jq -e '.signedOut' >/dev/null
 [[ "$(c -o /dev/null -w '%{http_code}' -b "$root/oauth.session" "$origin/api/mail")" == 401 ]]
