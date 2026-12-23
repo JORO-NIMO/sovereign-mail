@@ -2495,6 +2495,132 @@ async fn send_attachments(
     send_draft(gateway, app, draft, attachments).await
 }
 
+fn load_env_file(path: &std::path::Path) -> Result<()> {
+    let content = std::fs::read_to_string(path)
+        .with_context(|| format!("could not read config file {}", path.display()))?;
+    for raw_line in content.lines() {
+        let line = raw_line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let Some((key, val)) = line.split_once('=') else {
+            continue;
+        };
+        let key = key.trim();
+        let val = val.trim().trim_matches('"').trim_matches('\'');
+        if !key.is_empty() && env::var_os(key).is_none() {
+            // Safe here: called synchronously at startup before spawning any worker threads.
+            unsafe {
+                env::set_var(key, val);
+            }
+        }
+    }
+    Ok(())
+}
+
+fn prompt_line(label: &str, default: &str) -> Result<String> {
+    use std::io::Write;
+    if default.is_empty() {
+        print!("{label}: ");
+    } else {
+        print!("{label} [{default}]: ");
+    }
+    std::io::stdout().flush()?;
+    let mut buf = String::new();
+    std::io::stdin().read_line(&mut buf)?;
+    let trimmed = buf.trim();
+    if trimmed.is_empty() {
+        Ok(default.to_owned())
+    } else {
+        Ok(trimmed.to_owned())
+    }
+}
+
+fn ensure_desktop_config(args: &[String]) -> Result<bool> {
+    if args.iter().any(|a| a == "--help" || a == "-h") {
+        println!(
+            "Sovereign Mail Gateway\n\n\
+             Usage:\n\
+               sovereign-mail [options]\n\n\
+             Options:\n\
+               --desktop, --open      Start and open the dashboard in your default browser\n\
+               --env-file <path>      Load configuration from a .env file (auto-loads ./sovereign-mail.env if present)\n\
+               --healthcheck          Verify local /healthz returns 204 and exit\n\
+               -h, --help             Show this help message"
+        );
+        std::process::exit(0);
+    }
+
+    let mut env_file_path: Option<std::path::PathBuf> = None;
+    let mut i = 0;
+    while i < args.len() {
+        if args[i] == "--env-file" {
+            let next = args.get(i + 1).context("--env-file requires a file path")?;
+            env_file_path = Some(std::path::PathBuf::from(next));
+            i += 2;
+        } else {
+            i += 1;
+        }
+    }
+
+    if let Some(path) = env_file_path {
+        load_env_file(&path)?;
+    } else if let Ok(exe) = env::current_exe()
+        && let Some(dir) = exe.parent()
+    {
+        let beside_exe = dir.join("sovereign-mail.env");
+        if beside_exe.is_file() {
+            load_env_file(&beside_exe)?;
+        }
+    }
+    let cwd_env = std::path::Path::new("sovereign-mail.env");
+    if cwd_env.is_file() {
+        load_env_file(cwd_env)?;
+    }
+
+    let desktop_mode = args.iter().any(|a| a == "--desktop" || a == "--open");
+    if desktop_mode
+        && (env::var_os("MAIL_JMAP").is_none() || env::var_os("MAIL_ALLOWED_TO").is_none())
+    {
+        println!("=== Sovereign Mail First-Time Desktop Setup ===");
+        let domain = prompt_line("Organization mail domain (e.g. acme.org)", "")?;
+        ensure!(!domain.is_empty(), "organization domain is required");
+        let default_jmap = format!("https://mx.{domain}/jmap/session");
+        let jmap = prompt_line("Mail server JMAP URL", &default_jmap)?;
+        let org_name = prompt_line("Organization display name", "Sovereign Mail")?;
+        let default_allowed = format!("*@{domain}");
+        let allowed = prompt_line(
+            "Allowed recipients (*@domain or addresses)",
+            &default_allowed,
+        )?;
+        let port = prompt_line("Local web port", "8081")?;
+
+        let save = prompt_line(
+            "Save settings to sovereign-mail.env for next launch? (y/n)",
+            "y",
+        )?;
+        if save.eq_ignore_ascii_case("y") || save.eq_ignore_ascii_case("yes") {
+            let body = format!(
+                "MAIL_WEB_PORT={port}\n\
+                 MAIL_ORG_NAME={org_name}\n\
+                 MAIL_ORG_DOMAIN={domain}\n\
+                 MAIL_JMAP={jmap}\n\
+                 MAIL_ALLOWED_TO={allowed}\n"
+            );
+            let _ = std::fs::write("sovereign-mail.env", body);
+            println!("Saved sovereign-mail.env");
+        }
+        unsafe {
+            env::set_var("MAIL_WEB_PORT", &port);
+            env::set_var("MAIL_ORG_NAME", &org_name);
+            env::set_var("MAIL_ORG_DOMAIN", &domain);
+            env::set_var("MAIL_JMAP", &jmap);
+            env::set_var("MAIL_ALLOWED_TO", &allowed);
+        }
+    }
+    Ok(desktop_mode)
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     let args: Vec<String> = env::args().skip(1).collect();
@@ -2517,6 +2643,8 @@ async fn main() -> Result<()> {
         );
         return Ok(());
     }
+
+    let desktop_mode = ensure_desktop_config(&args)?;
 
     let port: u16 = env::var("MAIL_WEB_PORT")
         .unwrap_or_else(|_| "8081".into())
@@ -2672,7 +2800,7 @@ async fn main() -> Result<()> {
     let dashboard_url = format!("http://{host}");
     tenant::audit_event("gateway.startup", "ok", &format!("listening on {host}"));
     println!("Mail dashboard: {dashboard_url}");
-    if args.iter().any(|a| a == "--desktop" || a == "--open") {
+    if desktop_mode {
         open_in_browser(&dashboard_url);
     }
     axum::serve(listen, router).await?;

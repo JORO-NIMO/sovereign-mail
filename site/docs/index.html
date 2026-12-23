@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Documentation &amp; Server Setup | Sovereign Mail</title>
-  <meta name="description" content="Complete technical documentation, VPS deployment commands, DNS records, organization policies, admin panel guide, and MIT license for Sovereign Mail.">
+  <meta name="description" content="Complete VPS setup commands, DNS and PTR records, organization policies, Windows executable usage, and MIT license for Sovereign Mail.">
   <link rel="icon" type="image/png" href="/assets/logo.png">
   <link rel="stylesheet" href="/styles.css">
 </head>
@@ -20,6 +20,7 @@
         <a href="/docs/" class="active">Docs &amp; Setup</a>
         <a href="#vps">VPS Setup</a>
         <a href="#policies">Policies</a>
+        <a href="#desktop">Windows App</a>
         <a href="#license">License</a>
         <a href="https://ugadocs.dev" target="_blank" rel="noopener">ugadocs.dev</a>
         <a href="https://github.com/JORO-NIMO/sovereign-mail" class="btn-sm" target="_blank" rel="noopener">GitHub</a>
@@ -33,11 +34,11 @@
         <div class="hero-brand">Technical Documentation</div>
         <h1>Deploy Sovereign Mail on your own server</h1>
         <p class="lead">
-          Complete setup instructions, ready-to-copy commands, DNS requirements, organization policy variables,
-          desktop executable usage, and licensing details.
+          Complete Linux VPS setup commands, DNS records, Reverse DNS (PTR), organization policy variables,
+          single-file Windows app usage, and MIT license details.
         </p>
         <div class="hero-actions">
-          <a href="#vps" class="btn primary">4-Step VPS Setup</a>
+          <a href="#vps" class="btn primary">5-Step VPS Setup</a>
           <a href="#policies" class="btn ghost">Organization Rules</a>
           <a href="#desktop" class="btn ghost">Windows .EXE Usage</a>
         </div>
@@ -46,11 +47,11 @@
 
     <section id="vps" class="section">
       <div class="container">
-        <h2>4-Step Linux VPS Deployment</h2>
+        <h2>5-Step Linux VPS Setup (Real Internet Mail)</h2>
         <p class="section-sub">
-          Requirements: Ubuntu LTS or Debian stable, Docker Engine with Docker Compose v2, a root domain or subdomain you control
-          (for example <code>acme.org</code> or <code>corp.acme.org</code>), a static public IPv4 address with Reverse DNS (PTR),
-          and unblocked inbound and outbound TCP port 25.
+          To send and receive real email worldwide, host the mail stack on a Linux VPS with Ubuntu LTS or Debian stable
+          (2 vCPU / 2 to 4 GB RAM), Docker Engine with Docker Compose v2, a static public IPv4 address with Reverse DNS (PTR),
+          and unblocked inbound and outbound TCP port 25 (plus ports 80, 443, 465, 587, and 993).
         </p>
 
         <div class="steps">
@@ -58,17 +59,14 @@
             <span class="step-num">1</span>
             <div>
               <div class="step-head">
-                <h3>Clone &amp; Launch Production Stack (Stalwart + Caddy + Gateway)</h3>
-                <button class="copy-btn" type="button" data-copy="cmd-1">Copy</button>
+                <h3>Provision Your Linux VPS &amp; Set Reverse DNS (PTR)</h3>
+                <button class="copy-btn" type="button" data-copy="cmd-0">Copy</button>
               </div>
-              <pre><code id="cmd-1">git clone https://github.com/JORO-NIMO/sovereign-mail.git
-cd sovereign-mail
-bash deploy/install.sh \
-  --domain acme.org \
-  --org-name "Acme Corp Mail" \
-  --allowed-to "*" \
-  --session-minutes 20 \
-  --up</code></pre>
+              <p>
+                Create a Linux VPS with a static public IPv4 address (<code>&lt;VPS_IP&gt;</code>), confirm TCP port 25 is open with your VPS provider,
+                and set the Reverse DNS (PTR) record in your VPS panel to <code>mx.yourdomain.org</code>.
+              </p>
+              <pre><code id="cmd-0">ssh root@&lt;VPS_IP&gt;</code></pre>
             </div>
           </div>
 
@@ -76,15 +74,19 @@ bash deploy/install.sh \
             <span class="step-num">2</span>
             <div>
               <div class="step-head">
-                <h3>Publish DNS &amp; Reverse DNS (PTR)</h3>
-                <button class="copy-btn" type="button" data-copy="cmd-2">Copy</button>
+                <h3>Clone &amp; Launch the Mail Stack (Mail Server + Caddy TLS + Gateway)</h3>
+                <button class="copy-btn" type="button" data-copy="cmd-1">Copy</button>
               </div>
-              <pre><code id="cmd-2">cat deploy/live/dns-records.txt</code></pre>
-              <p>
-                Add the printed <code>A</code>, <code>MX</code>, <code>SPF</code>, and <code>DMARC</code> records at your DNS provider,
-                and set your VPS PTR record to <code>mail.acme.org</code>. On Cloudflare DNS, keep <code>mail.acme.org</code> set to
-                <strong>DNS Only (grey cloud)</strong> so SMTP port 25 is not blocked.
-              </p>
+              <pre><code id="cmd-1">git clone https://github.com/JORO-NIMO/sovereign-mail.git
+cd sovereign-mail
+bash deploy/install.sh \
+  --domain yourdomain.org \
+  --mail-host mx.yourdomain.org \
+  --web-host webmail.yourdomain.org \
+  --org-name "Your Org Mail" \
+  --allowed-to "*" \
+  --session-minutes 20 \
+  --up</code></pre>
             </div>
           </div>
 
@@ -92,14 +94,52 @@ bash deploy/install.sh \
             <span class="step-num">3</span>
             <div>
               <div class="step-head">
-                <h3>Bootstrap Domain, OAuth 2.1 PKCE Client, DKIM &amp; First User</h3>
-                <button class="copy-btn" type="button" data-copy="cmd-3">Copy</button>
+                <h3>Publish DNS Records (Set to DNS Only / Grey Cloud on Cloudflare)</h3>
+                <button class="copy-btn" type="button" data-copy="cmd-2">Copy</button>
               </div>
-              <pre><code id="cmd-3">bash deploy/bootstrap-org.sh \
-  --admin-password "REPLACE_WITH_STALWART_ADMIN_PASS" \
-  --user alice \
-  --user-name "Alice"</code></pre>
-              <p>Publish the printed <strong>DKIM TXT record</strong> in your DNS zone.</p>
+              <pre><code id="cmd-2">cat deploy/live/dns-records.txt</code></pre>
+              <table class="policy-table" style="margin-top: 12px;">
+                <thead>
+                  <tr>
+                    <th>Type</th>
+                    <th>Name</th>
+                    <th>Content / Value</th>
+                    <th>Proxy</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><code>A</code></td>
+                    <td><code>mx</code></td>
+                    <td><code>&lt;VPS_IP&gt;</code></td>
+                    <td>DNS Only (grey)</td>
+                  </tr>
+                  <tr>
+                    <td><code>A</code></td>
+                    <td><code>webmail</code></td>
+                    <td><code>&lt;VPS_IP&gt;</code></td>
+                    <td>DNS Only (grey)</td>
+                  </tr>
+                  <tr>
+                    <td><code>MX</code></td>
+                    <td><code>@</code></td>
+                    <td><code>mx.yourdomain.org</code> (Priority <code>10</code>)</td>
+                    <td>DNS Only</td>
+                  </tr>
+                  <tr>
+                    <td><code>TXT</code></td>
+                    <td><code>@</code></td>
+                    <td><code>v=spf1 a:mx.yourdomain.org -all</code></td>
+                    <td>DNS Only</td>
+                  </tr>
+                  <tr>
+                    <td><code>TXT</code></td>
+                    <td><code>_dmarc</code></td>
+                    <td><code>v=DMARC1; p=none; rua=mailto:postmaster@yourdomain.org</code></td>
+                    <td>DNS Only</td>
+                  </tr>
+                </tbody>
+              </table>
             </div>
           </div>
 
@@ -107,13 +147,35 @@ bash deploy/install.sh \
             <span class="step-num">4</span>
             <div>
               <div class="step-head">
+                <h3>Bootstrap Domain, OAuth 2.1 Client, DKIM Key &amp; First Admin Account</h3>
+                <button class="copy-btn" type="button" data-copy="cmd-3">Copy</button>
+              </div>
+              <pre><code id="cmd-3">bash deploy/bootstrap-org.sh \
+  --admin-password "REPLACE_WITH_MAIL_ADMIN_PASS" \
+  --user orgadmin \
+  --user-name "Organization Admin"</code></pre>
+              <p>
+                Publish the printed <strong>DKIM TXT record</strong> in your DNS zone.
+                To enable the in-app Admin Panel for admin users over OAuth, grant the account the Admin role in the mail server console
+                and include the management scope in <code>MAIL_OAUTH_SCOPES</code> inside <code>deploy/live/gateway.env</code>.
+              </p>
+            </div>
+          </div>
+
+          <div class="step">
+            <span class="step-num">5</span>
+            <div>
+              <div class="step-head">
                 <h3>Verify Live DNS, PTR, Port 25, TLS &amp; Gateway Readiness</h3>
                 <button class="copy-btn" type="button" data-copy="cmd-4">Copy</button>
               </div>
-              <pre><code id="cmd-4">bash deploy/doctor.sh --domain acme.org</code></pre>
+              <pre><code id="cmd-4">bash deploy/doctor.sh \
+  --domain yourdomain.org \
+  --mail-host mx.yourdomain.org \
+  --web-host webmail.yourdomain.org</code></pre>
               <p>
-                Once all checks pass, open <code>https://webmail.acme.org</code> in any browser worldwide.
-                Remove the temporary <code>127.0.0.1:8080:8080</code> line in <code>deploy/compose.yaml</code> and re-run
+                Once all checks pass, open <code>https://webmail.yourdomain.org</code> from any browser worldwide.
+                Remove the temporary <code>127.0.0.1:8080:8080</code> bootstrap port from <code>deploy/compose.yaml</code> and run
                 <code>docker compose -f deploy/compose.yaml -f deploy/live/compose.override.yaml up -d</code>.
               </p>
             </div>
@@ -137,17 +199,17 @@ bash deploy/install.sh \
           <tbody>
             <tr>
               <td><code>MAIL_ORG_DOMAIN</code></td>
-              <td><code>acme.org</code> or <code>corp.acme.org</code></td>
+              <td><code>yourdomain.org</code> or <code>corp.yourdomain.org</code></td>
               <td>Locks the gateway to one canonical organization domain.</td>
             </tr>
             <tr>
               <td><code>MAIL_ORG_NAME</code></td>
-              <td><code>Acme Corp Mail</code></td>
+              <td><code>Your Org Mail</code></td>
               <td>Customizes the browser title and sidebar header.</td>
             </tr>
             <tr>
               <td><code>MAIL_ALLOWED_TO</code></td>
-              <td><code>*</code> or <code>*@acme.org,*@partner.gov</code></td>
+              <td><code>*</code> or <code>*@yourdomain.org,*@partner.gov</code></td>
               <td>Open internet mail, internal-only mail, or approved partner domains and addresses.</td>
             </tr>
             <tr>
@@ -163,7 +225,7 @@ bash deploy/install.sh \
             <tr>
               <td><code>MAIL_OAUTH_SCOPES</code></td>
               <td><code>urn:ietf:params:oauth:scope:mail ...</code></td>
-              <td>Request contacts scope for address-book autocomplete or Stalwart scopes for delegated admin access.</td>
+              <td>Control whether OAuth tokens include contacts or delegated admin management scopes.</td>
             </tr>
           </tbody>
         </table>
@@ -174,20 +236,22 @@ bash deploy/install.sh \
       <div class="container">
         <h2>Single-File Windows Executable (<code>--desktop</code>)</h2>
         <p class="section-sub">
-          The Rust gateway embeds the entire webmail frontend into one binary. Your Stalwart mail server still runs on your Linux VPS for static IP and port 25 delivery, while Windows users can launch the local gateway directly into their browser.
+          The Windows executable bundles the entire webmail interface and gateway into one file.
+          Run it with <code>--desktop</code> for a guided first-time setup that saves <code>sovereign-mail.env</code> automatically,
+          or pass <code>--env-file &lt;path&gt;</code>. Your mail server still runs on your Linux VPS for 24/7 delivery and port 25.
         </p>
         <div class="step">
           <span class="step-num">1</span>
           <div>
             <div class="step-head">
-              <h3>Run on Windows (PowerShell)</h3>
+              <h3>Interactive First-Time Launch on Windows (PowerShell)</h3>
               <button class="copy-btn" type="button" data-copy="cmd-win">Copy</button>
             </div>
-            <pre><code id="cmd-win">$env:MAIL_WEB_PORT="8081"
-$env:MAIL_ORG_DOMAIN="acme.org"
-$env:MAIL_JMAP="https://mail.acme.org/jmap/session"
-$env:MAIL_ALLOWED_TO="*@acme.org"
-.\sovereign-mail-windows-x64.exe --desktop</code></pre>
+            <pre><code id="cmd-win">.\sovereign-mail-windows-x64.exe --desktop</code></pre>
+            <p>
+              On first launch, it prompts for your organization domain, mail server JMAP URL (for example <code>https://mx.yourdomain.org/jmap/session</code>),
+              and recipient policy, saves <code>sovereign-mail.env</code>, and opens the dashboard in your default browser.
+            </p>
             <p style="margin-top: 12px;">
               <a href="/downloads/sovereign-mail-windows-x64.exe" class="btn primary" download>Download sovereign-mail-windows-x64.exe</a>
             </p>
@@ -221,7 +285,6 @@ $env:MAIL_ALLOWED_TO="*@acme.org"
     <div class="container footer-inner">
       <div class="footer-mission">
         <strong>This is part of Project 4 - opensourcing office tools for data sovereignty.</strong>
-        <span>Sovereign Mail and <a href="https://ugadocs.dev" target="_blank" rel="noopener">ugadocs.dev</a> are part of Project 4. Licensed under the MIT License.</span>
       </div>
       <div class="footer-links">
         <a href="/">Home</a>
