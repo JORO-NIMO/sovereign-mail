@@ -418,6 +418,37 @@ li code {
   margin-bottom: 0;
 }
 
+/* Screenshots in /docs */
+.screen-grid {
+  display: grid;
+  gap: 20px;
+}
+
+.screen-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 16px;
+}
+
+.screen-card img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+}
+
+.screen-card figcaption {
+  margin-top: 10px;
+  font-size: 0.92rem;
+  color: var(--sub);
+}
+
+.screen-card figcaption strong {
+  color: var(--ink);
+}
+
 /* Footer */
 .site-footer {
   padding: 32px 0;

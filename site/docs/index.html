@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Documentation &amp; Server Setup | Sovereign Mail</title>
-  <meta name="description" content="Complete VPS setup commands, DNS and PTR records, organization policies, Windows executable usage, and MIT license for Sovereign Mail.">
+  <meta name="description" content="Step by step guide to setting up Sovereign Mail on your own Linux server, configuring DNS, managing team accounts, and running the Windows desktop app.">
   <link rel="icon" type="image/png" href="/assets/logo.png">
   <link rel="stylesheet" href="/styles.css">
 </head>
@@ -18,8 +18,9 @@
       <nav class="nav-links" aria-label="Primary">
         <a href="/">Home</a>
         <a href="/docs/" class="active">Docs &amp; Setup</a>
-        <a href="#vps">VPS Setup</a>
-        <a href="#policies">Policies</a>
+        <a href="#preview">Screenshots</a>
+        <a href="#vps">Server Setup</a>
+        <a href="#policies">Org Rules</a>
         <a href="#desktop">Windows App</a>
         <a href="#license">License</a>
         <a href="https://ugadocs.dev" target="_blank" rel="noopener">ugadocs.dev</a>
@@ -31,27 +32,56 @@
   <main>
     <section class="hero">
       <div class="container">
-        <div class="hero-brand">Technical Documentation</div>
-        <h1>Deploy Sovereign Mail on your own server</h1>
+        <div class="hero-brand">Setup &amp; Documentation</div>
+        <h1>Set up Sovereign Mail on your own server</h1>
         <p class="lead">
-          Complete Linux VPS setup commands, DNS records, Reverse DNS (PTR), organization policy variables,
-          single-file Windows app usage, and MIT license details.
+          Follow this walkthrough to get your organization running on its own domain.
+          Every step is written out so you can copy the commands, verify your DNS, and start sending real email in one sitting.
         </p>
         <div class="hero-actions">
-          <a href="#vps" class="btn primary">5-Step VPS Setup</a>
-          <a href="#policies" class="btn ghost">Organization Rules</a>
-          <a href="#desktop" class="btn ghost">Windows .EXE Usage</a>
+          <a href="#vps" class="btn primary">Start Server Setup</a>
+          <a href="#preview" class="btn ghost">See App Screenshots</a>
+          <a href="#desktop" class="btn ghost">Windows App Guide</a>
         </div>
       </div>
     </section>
 
-    <section id="vps" class="section">
+    <section id="preview" class="section">
       <div class="container">
-        <h2>5-Step Linux VPS Setup (Real Internet Mail)</h2>
+        <h2>Inside Sovereign Mail</h2>
+        <p class="section-sub">A quick look at the daily inbox, compose window, and built-in organization admin panel.</p>
+        <div class="screen-grid">
+          <figure class="screen-card">
+            <img src="/assets/screens/inbox-reader.png" alt="Sovereign Mail inbox, folder sidebar, and plain-text message reader" loading="lazy">
+            <figcaption>
+              <strong>Inbox and safe message reader.</strong>
+              Custom folders sit in the left sidebar alongside search, filters, and bulk actions. Attachments download safely without rendering untrusted HTML in the browser.
+            </figcaption>
+          </figure>
+          <figure class="screen-card">
+            <img src="/assets/screens/compose-autocomplete.png" alt="Sovereign Mail compose window with organization directory autocomplete" loading="lazy">
+            <figcaption>
+              <strong>Compose with team directory autocomplete.</strong>
+              Pick your sender alias, type a colleague's name or address in To, Cc, or Bcc, save drafts with attachments, or submit directly to your mail server.
+            </figcaption>
+          </figure>
+          <figure class="screen-card">
+            <img src="/assets/screens/admin-panel.png" alt="Sovereign Mail administrator panel showing gateway posture, accounts, and audit log" loading="lazy">
+            <figcaption>
+              <strong>Organization Admin Panel.</strong>
+              When you sign in with an admin account, you can add new staff mailboxes, suspend or remove users, reset passwords, cancel queued mail, and review recent gateway activity.
+            </figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <section id="vps" class="section alt">
+      <div class="container">
+        <h2>Step-by-Step Linux Server Setup</h2>
         <p class="section-sub">
-          To send and receive real email worldwide, host the mail stack on a Linux VPS with Ubuntu LTS or Debian stable
-          (2 vCPU / 2 to 4 GB RAM), Docker Engine with Docker Compose v2, a static public IPv4 address with Reverse DNS (PTR),
-          and unblocked inbound and outbound TCP port 25 (plus ports 80, 443, 465, 587, and 993).
+          To send and receive real email across the internet, you need a small Linux VPS running 24/7.
+          Residential home connections block mail port 25, so a VPS is the right home for your mail server.
         </p>
 
         <div class="steps">
@@ -59,14 +89,20 @@
             <span class="step-num">1</span>
             <div>
               <div class="step-head">
-                <h3>Provision Your Linux VPS &amp; Set Reverse DNS (PTR)</h3>
+                <h3>Prepare a Linux VPS and Reverse DNS (PTR)</h3>
                 <button class="copy-btn" type="button" data-copy="cmd-0">Copy</button>
               </div>
               <p>
-                Create a Linux VPS with a static public IPv4 address (<code>&lt;VPS_IP&gt;</code>), confirm TCP port 25 is open with your VPS provider,
-                and set the Reverse DNS (PTR) record in your VPS panel to <code>mx.yourdomain.org</code>.
+                Rent a small Ubuntu LTS or Debian stable server (2 vCPU and 2 to 4 GB RAM is plenty) with a static public IPv4 address.
+                Before installing, confirm with your VPS provider that inbound and outbound TCP port 25 is open, and make sure firewall ports
+                <code>25</code>, <code>80</code>, <code>443</code>, <code>465</code>, <code>587</code>, and <code>993</code> are allowed.
               </p>
-              <pre><code id="cmd-0">ssh root@&lt;VPS_IP&gt;</code></pre>
+              <p>
+                In your VPS provider's network panel, set the Reverse DNS (PTR) record for your server IP to <code>mx.yourdomain.org</code>.
+                Then connect over SSH and make sure Docker and Docker Compose v2 are installed:
+              </p>
+              <pre><code id="cmd-0">ssh root@&lt;VPS_IP&gt;
+docker --version && docker compose version</code></pre>
             </div>
           </div>
 
@@ -74,9 +110,13 @@
             <span class="step-num">2</span>
             <div>
               <div class="step-head">
-                <h3>Clone &amp; Launch the Mail Stack (Mail Server + Caddy TLS + Gateway)</h3>
+                <h3>Clone the Repository and Launch the Stack</h3>
                 <button class="copy-btn" type="button" data-copy="cmd-1">Copy</button>
               </div>
+              <p>
+                Run the installer script with your domain (a root domain like <code>yourdomain.org</code> or a subdomain like <code>corp.yourdomain.org</code> both work).
+                This generates your private config files in <code>deploy/live/</code>, sets up automatic HTTPS certificates with Caddy, and starts the mail server and webmail gateway.
+              </p>
               <pre><code id="cmd-1">git clone https://github.com/JORO-NIMO/sovereign-mail.git
 cd sovereign-mail
 bash deploy/install.sh \
@@ -94,16 +134,21 @@ bash deploy/install.sh \
             <span class="step-num">3</span>
             <div>
               <div class="step-head">
-                <h3>Publish DNS Records (Set to DNS Only / Grey Cloud on Cloudflare)</h3>
+                <h3>Publish Your DNS Records</h3>
                 <button class="copy-btn" type="button" data-copy="cmd-2">Copy</button>
               </div>
+              <p>
+                The installer writes your exact DNS checklist to <code>deploy/live/dns-records.txt</code>.
+                Open your DNS provider (such as Cloudflare, Namecheap, or Route 53) and add the five records below.
+                If you use Cloudflare, set both <code>A</code> records to <strong>DNS Only (grey cloud)</strong> so mail traffic on port 25 is never proxied.
+              </p>
               <pre><code id="cmd-2">cat deploy/live/dns-records.txt</code></pre>
               <table class="policy-table" style="margin-top: 12px;">
                 <thead>
                   <tr>
                     <th>Type</th>
                     <th>Name</th>
-                    <th>Content / Value</th>
+                    <th>Value</th>
                     <th>Proxy</th>
                   </tr>
                 </thead>
@@ -147,17 +192,20 @@ bash deploy/install.sh \
             <span class="step-num">4</span>
             <div>
               <div class="step-head">
-                <h3>Bootstrap Domain, OAuth 2.1 Client, DKIM Key &amp; First Admin Account</h3>
+                <h3>Create Your Domain, OAuth Client, DKIM Key, and First User</h3>
                 <button class="copy-btn" type="button" data-copy="cmd-3">Copy</button>
               </div>
+              <p>
+                Run the bootstrap script to register your domain, create the OAuth 2.1 login client for <code>webmail.yourdomain.org</code>,
+                enable team directory autocomplete, and create your first mailbox.
+              </p>
               <pre><code id="cmd-3">bash deploy/bootstrap-org.sh \
   --admin-password "REPLACE_WITH_MAIL_ADMIN_PASS" \
   --user orgadmin \
   --user-name "Organization Admin"</code></pre>
               <p>
-                Publish the printed <strong>DKIM TXT record</strong> in your DNS zone.
-                To enable the in-app Admin Panel for admin users over OAuth, grant the account the Admin role in the mail server console
-                and include the management scope in <code>MAIL_OAUTH_SCOPES</code> inside <code>deploy/live/gateway.env</code>.
+                Copy the <strong>DKIM TXT record</strong> printed at the end of the script and add it to your DNS zone.
+                To let <code>orgadmin@yourdomain.org</code> use the built-in Admin Panel over OAuth, assign it the Admin role in your mail server console and include the management scope in <code>MAIL_OAUTH_SCOPES</code> inside <code>deploy/live/gateway.env</code>.
               </p>
             </div>
           </div>
@@ -166,17 +214,98 @@ bash deploy/install.sh \
             <span class="step-num">5</span>
             <div>
               <div class="step-head">
-                <h3>Verify Live DNS, PTR, Port 25, TLS &amp; Gateway Readiness</h3>
+                <h3>Run the Readiness Doctor and Lock Down Bootstrap</h3>
                 <button class="copy-btn" type="button" data-copy="cmd-4">Copy</button>
               </div>
+              <p>
+                Run <code>doctor.sh</code> to check your live DNS records, Reverse DNS (PTR), outbound port 25, HTTPS certificates, and gateway health in one pass:
+              </p>
               <pre><code id="cmd-4">bash deploy/doctor.sh \
   --domain yourdomain.org \
   --mail-host mx.yourdomain.org \
   --web-host webmail.yourdomain.org</code></pre>
               <p>
-                Once all checks pass, open <code>https://webmail.yourdomain.org</code> from any browser worldwide.
-                Remove the temporary <code>127.0.0.1:8080:8080</code> bootstrap port from <code>deploy/compose.yaml</code> and run
-                <code>docker compose -f deploy/compose.yaml -f deploy/live/compose.override.yaml up -d</code>.
+                Once every check passes, open <code>https://webmail.yourdomain.org</code> in any browser and sign in.
+                As a final hardening step, remove the temporary <code>127.0.0.1:8080:8080</code> port line from <code>deploy/compose.yaml</code> and run:
+              </p>
+              <pre><code>docker compose -f deploy/compose.yaml -f deploy/live/compose.override.yaml up -d</code></pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="policies" class="section">
+      <div class="container">
+        <h2>Organization Rules (<code>deploy/live/gateway.env</code>)</h2>
+        <p class="section-sub">Each organization runs its own server and sets its own rules. Edit <code>deploy/live/gateway.env</code> and restart the gateway whenever you change a policy.</p>
+        <table class="policy-table">
+          <thead>
+            <tr>
+              <th>Setting</th>
+              <th>Example</th>
+              <th>What it does</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>MAIL_ORG_DOMAIN</code></td>
+              <td><code>yourdomain.org</code> or <code>corp.yourdomain.org</code></td>
+              <td>Locks the webmail app to your organization's domain.</td>
+            </tr>
+            <tr>
+              <td><code>MAIL_ORG_NAME</code></td>
+              <td><code>Your Org Mail</code></td>
+              <td>Sets your organization name in the browser tab and sidebar.</td>
+            </tr>
+            <tr>
+              <td><code>MAIL_ALLOWED_TO</code></td>
+              <td><code>*</code> or <code>*@yourdomain.org,*@partner.gov</code></td>
+              <td>Allows open internet mail, internal-only mail, or approved partner domains.</td>
+            </tr>
+            <tr>
+              <td><code>MAIL_SESSION_MINUTES</code></td>
+              <td><code>20</code> (5 to 480)</td>
+              <td>Sets how long an idle sign-in session stays active.</td>
+            </tr>
+            <tr>
+              <td><code>MAIL_ALLOW_ATTACHMENT_DOWNLOADS</code></td>
+              <td><code>true</code> or <code>false</code></td>
+              <td>Lets you allow safe browser downloads or disable webmail downloads completely.</td>
+            </tr>
+            <tr>
+              <td><code>MAIL_OAUTH_SCOPES</code></td>
+              <td><code>urn:ietf:params:oauth:scope:mail ...</code></td>
+              <td>Controls whether sign-in tokens include contacts or admin management permissions.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="desktop" class="section alt">
+      <div class="container">
+        <h2>Using the Single-File Windows App (<code>.exe</code>)</h2>
+        <p class="section-sub">
+          The Windows executable packages the entire webmail interface and gateway into one file with nothing else to install.
+          Your mail server still lives on your Linux VPS so it stays online 24/7, while staff on Windows can launch the app locally and connect straight to it.
+        </p>
+        <div class="steps">
+          <div class="step">
+            <span class="step-num">1</span>
+            <div>
+              <div class="step-head">
+                <h3>Download and Run First-Time Setup</h3>
+                <button class="copy-btn" type="button" data-copy="cmd-win">Copy</button>
+              </div>
+              <p>
+                Download the executable and run it from PowerShell with <code>--desktop</code>.
+                On first run, it asks for your organization domain, your mail server JMAP address (such as <code>https://mx.yourdomain.org/jmap/session</code>),
+                and your recipient rule, saves them to <code>sovereign-mail.env</code>, and opens your browser automatically.
+              </p>
+              <pre><code id="cmd-win">.\sovereign-mail-windows-x64.exe --desktop</code></pre>
+              <p style="margin-top: 12px;">
+                <a href="/downloads/sovereign-mail-windows-x64.exe" class="btn primary" download>Download sovereign-mail-windows-x64.exe</a>
               </p>
             </div>
           </div>
@@ -184,96 +313,18 @@ bash deploy/install.sh \
       </div>
     </section>
 
-    <section id="policies" class="section alt">
-      <div class="container">
-        <h2>Organization Policy Variables (<code>deploy/live/gateway.env</code>)</h2>
-        <p class="section-sub">Every self-hosted organization controls its own domain, branding, recipient rules, and security settings.</p>
-        <table class="policy-table">
-          <thead>
-            <tr>
-              <th>Variable</th>
-              <th>Example</th>
-              <th>Meaning</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td><code>MAIL_ORG_DOMAIN</code></td>
-              <td><code>yourdomain.org</code> or <code>corp.yourdomain.org</code></td>
-              <td>Locks the gateway to one canonical organization domain.</td>
-            </tr>
-            <tr>
-              <td><code>MAIL_ORG_NAME</code></td>
-              <td><code>Your Org Mail</code></td>
-              <td>Customizes the browser title and sidebar header.</td>
-            </tr>
-            <tr>
-              <td><code>MAIL_ALLOWED_TO</code></td>
-              <td><code>*</code> or <code>*@yourdomain.org,*@partner.gov</code></td>
-              <td>Open internet mail, internal-only mail, or approved partner domains and addresses.</td>
-            </tr>
-            <tr>
-              <td><code>MAIL_SESSION_MINUTES</code></td>
-              <td><code>20</code> (5 to 480)</td>
-              <td>Sliding idle session timeout, always bounded by OAuth token expiry.</td>
-            </tr>
-            <tr>
-              <td><code>MAIL_ALLOW_ATTACHMENT_DOWNLOADS</code></td>
-              <td><code>true</code> or <code>false</code></td>
-              <td>Allow safe browser downloads or disable webmail downloads completely.</td>
-            </tr>
-            <tr>
-              <td><code>MAIL_OAUTH_SCOPES</code></td>
-              <td><code>urn:ietf:params:oauth:scope:mail ...</code></td>
-              <td>Control whether OAuth tokens include contacts or delegated admin management scopes.</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    <section id="desktop" class="section">
-      <div class="container">
-        <h2>Single-File Windows Executable (<code>--desktop</code>)</h2>
-        <p class="section-sub">
-          The Windows executable bundles the entire webmail interface and gateway into one file.
-          Run it with <code>--desktop</code> for a guided first-time setup that saves <code>sovereign-mail.env</code> automatically,
-          or pass <code>--env-file &lt;path&gt;</code>. Your mail server still runs on your Linux VPS for 24/7 delivery and port 25.
-        </p>
-        <div class="step">
-          <span class="step-num">1</span>
-          <div>
-            <div class="step-head">
-              <h3>Interactive First-Time Launch on Windows (PowerShell)</h3>
-              <button class="copy-btn" type="button" data-copy="cmd-win">Copy</button>
-            </div>
-            <pre><code id="cmd-win">.\sovereign-mail-windows-x64.exe --desktop</code></pre>
-            <p>
-              On first launch, it prompts for your organization domain, mail server JMAP URL (for example <code>https://mx.yourdomain.org/jmap/session</code>),
-              and recipient policy, saves <code>sovereign-mail.env</code>, and opens the dashboard in your default browser.
-            </p>
-            <p style="margin-top: 12px;">
-              <a href="/downloads/sovereign-mail-windows-x64.exe" class="btn primary" download>Download sovereign-mail-windows-x64.exe</a>
-            </p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section id="license" class="section alt">
+    <section id="license" class="section">
       <div class="container">
         <h2>License</h2>
-        <p class="section-sub">Clear, permissive open-source terms under the MIT License.</p>
+        <p class="section-sub">Sovereign Mail is free and open-source software under the MIT License.</p>
         <div class="license-box">
           <p><strong>MIT License (Copyright 2026 Project 4 / Sovereign Mail Contributors)</strong></p>
           <p>
-            Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
-            documentation files, to deal in the Software without restriction, including without limitation the rights to use,
-            copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, subject to including the
-            original copyright notice and permission notice in all copies.
+            You are free to use, copy, modify, host, and distribute this software for personal, commercial, educational, or
+            organizational use, as long as you keep the original copyright notice and license text.
           </p>
           <p>
-            The Software is provided "as is", without warranty of any kind. Full license text is available in
+            The software is provided "as is", without warranty of any kind. Read the full text in
             <a href="https://github.com/JORO-NIMO/sovereign-mail/blob/main/LICENSE" target="_blank" rel="noopener">LICENSE on GitHub</a>.
           </p>
         </div>
