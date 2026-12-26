@@ -100,3 +100,5 @@ control and test upgrades before production.
 Then complete every item in `docs/LAUNCH-CHECKLIST.md`. A successful JMAP
 submission is only “submitted to the mail server”; verify recipient-server
 acceptance and inbox placement separately.
+
+For a full real-world deployment log (including port conflicts, Cloudflare Tunnel behind CGNAT, OAuth issuer debugging, and DKIM/SPF verification), see [docs/HOME-LAB-WALKTHROUGH.md](HOME-LAB-WALKTHROUGH.md) or [join the mailing list](https://mail.ugadocs.dev/join/).

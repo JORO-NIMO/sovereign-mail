@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Join the Sovereign Mail Lab &amp; Mailing List</title>
+  <link rel="stylesheet" href="../styles.css" />
+  <style>
+    .join-wrap { max-width: 680px; margin: 3rem auto; padding: 2rem; background: #111827; border: 1px solid #1f2937; border-radius: 14px; color: #f3f4f6; }
+    .join-wrap h1 { margin-top: 0; font-size: 1.9rem; }
+    .lab-notice { background: #1e293b; border-left: 4px solid #f59e0b; padding: 1rem 1.2rem; border-radius: 8px; margin: 1.25rem 0; font-size: 0.95rem; line-height: 1.5; }
+    .field { margin-bottom: 1.1rem; }
+    .field label { display: block; font-weight: 600; margin-bottom: 0.4rem; }
+    .field input[type="text"], .field input[type="email"], .field textarea {
+      width: 100%; box-sizing: border-box; padding: 0.7rem 0.85rem; border-radius: 8px;
+      border: 1px solid #374151; background: #0b1120; color: #f9fafb; font-size: 1rem;
+    }
+    .interests { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.5rem; margin-top: 0.4rem; }
+    .interests label { font-weight: 400; display: flex; align-items: center; gap: 0.5rem; background: #0b1120; padding: 0.5rem 0.7rem; border-radius: 8px; border: 1px solid #1f2937; cursor: pointer; }
+    .btn-submit { background: #2563eb; color: #fff; border: none; padding: 0.85rem 1.4rem; border-radius: 8px; font-size: 1rem; font-weight: 600; cursor: pointer; width: 100%; }
+    .btn-submit:hover { background: #1d4ed8; }
+    .result-box { display: none; margin-top: 1.25rem; padding: 1rem; background: #064e3b; border: 1px solid #10b981; border-radius: 8px; }
+    .back-link { display: inline-block; margin-bottom: 1rem; color: #93c5fd; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <main class="join-wrap">
+    <a class="back-link" href="../">&larr; Back to Sovereign Mail</a>
+    <h1>Join the Sovereign Mail Mailing List</h1>
+    <div class="lab-notice">
+      <strong>Physical Home Lab Notice:</strong> Our live test mail server (<code>amanya.dev</code>) was built and verified on a physical home lab server, so it will likely be offline by the time you read the walkthrough. Leave your details and question below &mdash; when I spin the lab back up, I will forward updates and reply directly to you!
+    </div>
+
+    <form id="joinForm">
+      <div class="field">
+        <label for="name">Name *</label>
+        <input id="name" name="name" type="text" required placeholder="Jane Doe" />
+      </div>
+
+      <div class="field">
+        <label for="email">Email *</label>
+        <input id="email" name="email" type="email" required placeholder="you@example.com" />
+      </div>
+
+      <div class="field">
+        <label>Interests</label>
+        <div class="interests">
+          <label><input type="checkbox" name="interests" value="Self-Hosting Stalwart" /> Self-Hosting Stalwart</label>
+          <label><input type="checkbox" name="interests" value="Sovereign Mail Gateway" /> Sovereign Mail Gateway</label>
+          <label><input type="checkbox" name="interests" value="Home Lab & Cloudflare Tunnel" /> Home Lab &amp; Cloudflare Tunnel</label>
+          <label><input type="checkbox" name="interests" value="Organization / VPS Deployment" /> Organization / VPS Deployment</label>
+          <label><input type="checkbox" name="interests" value="Contributing / Testing" /> Contributing / Testing</label>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="question">Question or Note</label>
+        <textarea id="question" name="question" rows="4" placeholder="Ask about our setup, DNS/DKIM, OAuth 2.1 PKCE, or request a test reply when the lab is back online..."></textarea>
+      </div>
+
+      <button class="btn-submit" type="submit">Join Mailing List &amp; Send Question</button>
+    </form>
+
+    <div id="resultBox" class="result-box"></div>
+  </main>
+
+  <script>
+    document.getElementById('joinForm').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var name = document.getElementById('name').value.trim();
+      var email = document.getElementById('email').value.trim();
+      var question = document.getElementById('question').value.trim();
+      var interests = Array.from(document.querySelectorAll('input[name="interests"]:checked')).map(function (c) { return c.value; });
+
+      var title = encodeURIComponent('[Mailing List] ' + name);
+      var bodyText = [
+        '### Sovereign Mail Mailing List Signup',
+        '- **Name:** ' + name,
+        '- **Email:** ' + email,
+        '- **Interests:** ' + (interests.length ? interests.join(', ') : 'General updates'),
+        '',
+        '### Question / Note',
+        question || '_No question provided._'
+      ].join('\n');
+
+      var ghUrl = 'https://github.com/JORO-NIMO/sovereign-mail/issues/new?title=' + title + '&body=' + encodeURIComponent(bodyText);
+      var mailtoUrl = 'mailto:orgadmin@amanya.dev?subject=' + title + '&body=' + encodeURIComponent(bodyText);
+
+      var box = document.getElementById('resultBox');
+      box.style.display = 'block';
+      box.innerHTML = '<strong>Almost done!</strong> Click below to record your signup on GitHub (recommended while the home lab is offline) or send via email:<br><br>' +
+        '<a href="' + ghUrl + '" target="_blank" rel="noopener" style="color:#fff;font-weight:700;text-decoration:underline;">Submit via GitHub (Recommended)</a> &nbsp;|&nbsp; ' +
+        '<a href="' + mailtoUrl + '" style="color:#a7f3d0;text-decoration:underline;">Send via Email</a>';
+
+      window.open(ghUrl, '_blank', 'noopener');
+    });
+  </script>
+</body>
+</html>
