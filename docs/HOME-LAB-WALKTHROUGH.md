@@ -69,7 +69,24 @@
 - **Root Cause:** Gmail blocks direct SMTP delivery from residential/mobile ISP IP blocks (such as Airtel's `102.80.241.67`, listed on residential policy blocklists like Spamhaus PBL), applying even stricter rejection to messages with attachments. No local server setting can override Gmail's residential IP block.
 - **Fix (Choose One):**
   1. **Outbound SMTP Relay (keep your home lab):** In Stalwart `/admin` → **Settings → MTA → Outbound Routing / Relay**, configure a smart-host SMTP relay (e.g., SMTP2GO, Brevo, Postmark, Amazon SES, or Mailgun) so Stalwart sends outbound mail through an authorized, high-reputation IP while keeping all mailboxes and webmail on your home lab.
-  2. **VPS with Static Public IP + PTR (full sovereignty):** Deploy the exact same stack on a Linux VPS with a clean static IPv4, port 25 open, and Reverse DNS (PTR) set to `mx.<domain>`.
+  2. **Self-Hosted WireGuard Exit VPS (100% sovereign, keep your physical home lab):** Pair your on-site server with a minimal static-IP VPS (with PTR set to `mx.<domain>`) connected over WireGuard. The VPS holds no mailboxes or keys—it only forwards encrypted WireGuard traffic and provides a clean static IP for SMTP/HTTPS.
+  3. **VPS with Static Public IP + PTR (full sovereignty):** Deploy the exact same stack on a Linux VPS with a clean static IPv4, port 25 open, and Reverse DNS (PTR) set to `mx.<domain>`.
+
+---
+
+## Sovereignty Comparison: Direct Caddy vs. Cloudflare Tunnel
+
+> **Important:** Adding a **Cloudflare Tunnel** makes a deployment only **partially sovereign**. While your mail store, mailboxes, and DKIM keys remain on your own hardware, Cloudflare terminates HTTPS/TLS at its edge (meaning decrypted webmail traffic passes through a third-party proxy), introduces an external availability dependency, and cannot carry SMTP port 25.
+>
+> **For strict, 100% end-to-end sovereignty, direct Caddy is strongly preferred** (on a business static IP, your own VPS, or behind a self-hosted WireGuard exit node forwarding raw TCP `443` and `25` so your own Caddy terminates TLS directly).
+
+| Deployment Model | Data & Keys On-Site | End-to-End TLS Sovereignty | Inbound/Outbound SMTP (Port 25) | Recommended For |
+|---|---|---|---|---|
+| **Direct Caddy (Business Static IP + PTR)** | Yes | **100% (Caddy)** | Yes (direct) | On-premises orgs with business ISP line |
+| **Direct Caddy (Own Linux VPS + PTR)** | On org's VPS | **100% (Caddy)** | Yes (direct) | Most production organizations |
+| **On-Site + Self-Hosted WireGuard Exit VPS** | Yes | **100% (Caddy)** | Yes (via WireGuard) | On-premises orgs behind CGNAT/dynamic IP |
+| **Cloudflare Tunnel (+ Optional SMTP Relay)** | Yes | **Partial (CF edge TLS)** | No (HTTPS only; needs relay) | Home labs, quick demos, CGNAT without VPS |
+| **Internal-Only (`MAIL_ALLOWED_TO=*@org`)** | Yes | **100% (LAN/VPN)** | Not needed | Air-gapped or internal-only org mail |
 
 ![Live Sovereign Mail Webmail Session](assets/webmail-live-session.png)
 
