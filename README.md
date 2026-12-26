@@ -26,6 +26,30 @@ Each organization runs its own independent stack (**Stalwart + Caddy + Sovereign
 
 ---
 
+## Screenshots
+
+### 1. OAuth 2.1 + S256 PKCE Sign-In (Zero Password Custody)
+Users authenticate directly against Stalwart's OAuth 2.1 consent screen. The Sovereign Mail Gateway never sees or stores webmail passwords.
+
+![Stalwart OAuth 2.1 Authorize Screen](docs/assets/stalwart-oauth-authorize.png)
+
+### 2. Plain-Text-First Inbox & Thread Reader
+Clean three-pane JMAP webmail with folder hierarchy, faceted search (`Unread`, `Flagged`, `Attachments`), and server-side HTML-to-plain-text sanitization that blocks remote tracking pixels.
+
+![Sovereign Mail Inbox and Reader](docs/assets/inbox-reader.png)
+
+### 3. Compose with Organization Directory Autocomplete
+Built-in `Principal/query` and `ContactCard/query` autocomplete, server-persisted drafts, multi-identity sender alias selection, and safe attachment uploads.
+
+![Compose with Directory Autocomplete](docs/assets/compose-autocomplete.png)
+
+### 4. Administrator & Delivery Diagnostics Panel
+Read-only gateway security posture plus user-delegated `urn:stalwart:jmap` domain, DKIM, TLS certificate, and per-recipient SMTP delivery diagnostics.
+
+![Administrator Diagnostics Panel](docs/assets/admin-panel.png)
+
+---
+
 ## Production Deployment (Real Internet Mail)
 
 ### Prerequisites
@@ -43,7 +67,7 @@ Each organization runs its own independent stack (**Stalwart + Caddy + Sovereign
 git clone https://github.com/JORO-NIMO/sovereign-mail.git
 cd sovereign-mail
 
-# 2. Generate production config (gateway.env, Caddyfile, Compose override, DNS records) and start the stack
+# 2. Generate production config and start Stalwart for private setup
 bash deploy/install.sh \
   --domain acme.org \
   --org-name "Acme Corp Mail" \
@@ -58,18 +82,22 @@ bash deploy/install.sh \
 ```sh
 # 4. Bootstrap the domain, OAuth 2.1 PKCE client, directory autocomplete, DKIM key, and first mailbox
 bash deploy/bootstrap-org.sh \
-  --admin-password "<stalwart-admin-password>" \
   --user alice \
   --user-name "Alice"
 ```
-Publish the **DKIM TXT record** printed by `bootstrap-org.sh` into your DNS zone.
+Complete Stalwart's setup wizard through an SSH tunnel first. Configure a trusted
+certificate for the mail hostname using DNS-01, enable SMTP listeners, and create
+the domain's DKIM key. The bootstrap script prompts privately for the admin
+password. Publish Stalwart's DKIM TXT record. The public proxy never exposes the
+bootstrap listener and requires a verified TLS connection to Stalwart.
 
 ```sh
 # 5. Verify live DNS, PTR, outbound TCP/25, HTTPS TLS, JMAP, and gateway readiness
 bash deploy/doctor.sh --domain acme.org
 ```
 
-Once `doctor.sh` passes, remove the temporary `127.0.0.1:8080:8080` bootstrap port from `deploy/compose.yaml` and run:
+Remove the temporary `127.0.0.1:8080:8080` bootstrap port from `deploy/compose.yaml`,
+start the full stack, then run the doctor and launch checks:
 ```sh
 docker compose -f deploy/compose.yaml -f deploy/live/compose.override.yaml up -d
 ```

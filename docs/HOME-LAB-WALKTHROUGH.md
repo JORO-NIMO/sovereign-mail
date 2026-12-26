@@ -88,7 +88,7 @@
 | **Cloudflare Tunnel (+ Optional SMTP Relay)** | Yes | **Partial (CF edge TLS)** | No (HTTPS only; needs relay) | Home labs, quick demos, CGNAT without VPS |
 | **Internal-Only (`MAIL_ALLOWED_TO=*@org`)** | Yes | **100% (LAN/VPN)** | Not needed | Air-gapped or internal-only org mail |
 
-![Live Sovereign Mail Webmail Session](assets/webmail-live-session.png)
+![Sovereign Mail Inbox & Reader](assets/inbox-reader.png)
 
 ---
 
