@@ -11,6 +11,50 @@ keys must be organization-controlled. No gateway administrator account exists.
 - Docker Engine with Compose, or systemd, Caddy, and a current Rust-built binary.
 - A protected `/etc/sovereign-mail/gateway.env` (`root:sovereign-mail`, mode `0640`).
 
+## Starting Stalwart
+
+### Docker Compose (recommended)
+
+From the `sovereign-mail` directory on your server:
+
+- **First-time setup** (generates config in `deploy/live/` and starts Stalwart):
+  ```sh
+  bash deploy/install.sh \
+    --domain acme.org \
+    --org-name "Acme Corp Mail" \
+    --allowed-to "*" \
+    --session-minutes 20 \
+    --up
+  ```
+- **Start only Stalwart**:
+  ```sh
+  docker compose -f deploy/compose.yaml -f deploy/live/compose.override.yaml up -d stalwart
+  ```
+- **Start the full stack** (Stalwart + Caddy + Sovereign Mail Gateway):
+  ```sh
+  docker compose -f deploy/compose.yaml -f deploy/live/compose.override.yaml up -d
+  ```
+- **Check status and logs**:
+  ```sh
+  docker compose -f deploy/compose.yaml -f deploy/live/compose.override.yaml ps
+  docker compose -f deploy/compose.yaml -f deploy/live/compose.override.yaml logs -f stalwart
+  ```
+
+### Native Linux (systemd)
+
+If Stalwart is installed natively on Linux:
+
+```sh
+sudo systemctl enable --now stalwart-mail
+sudo systemctl status stalwart-mail
+```
+
+Or run the binary directly:
+
+```sh
+stalwart --config /opt/stalwart-mail/etc/config.toml
+```
+
 ## Compose
 
 Copy `deploy/gateway.env.example` to `deploy/gateway.env`, replacing every
