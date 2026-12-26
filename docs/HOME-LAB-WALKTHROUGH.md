@@ -63,6 +63,14 @@
 - **Fix:** Published the full RSA DKIM TXT record and added `v=spf1 ip4:102.80.0.0/16 ~all` to cover the dynamic Airtel IP range.
 - **Result:** Gmail **accepted and delivered** the email! (It landed in Spam due to residential/mobile ISP PTR `*.r.airtel.ug.`, confirming that production deployments should use a VPS with a static IP + custom PTR or an outbound SMTP relay.)
 
+### 6. Attachments Rejected by Gmail: `550 5.7.1 NotAuthorizedError` (Residential ISP IP Block)
+- **Problem:** Sending an email **with an attachment** to Gmail failed with:
+  `550 5.7.1 [102.80.241.67] The IP you're using to send mail is not authorized to send email directly to our servers. Please use the SMTP relay at your service provider instead. (NotAuthorizedError)`
+- **Root Cause:** Gmail blocks direct SMTP delivery from residential/mobile ISP IP blocks (such as Airtel's `102.80.241.67`, listed on residential policy blocklists like Spamhaus PBL), applying even stricter rejection to messages with attachments. No local server setting can override Gmail's residential IP block.
+- **Fix (Choose One):**
+  1. **Outbound SMTP Relay (keep your home lab):** In Stalwart `/admin` → **Settings → MTA → Outbound Routing / Relay**, configure a smart-host SMTP relay (e.g., SMTP2GO, Brevo, Postmark, Amazon SES, or Mailgun) so Stalwart sends outbound mail through an authorized, high-reputation IP while keeping all mailboxes and webmail on your home lab.
+  2. **VPS with Static Public IP + PTR (full sovereignty):** Deploy the exact same stack on a Linux VPS with a clean static IPv4, port 25 open, and Reverse DNS (PTR) set to `mx.<domain>`.
+
 ![Live Sovereign Mail Webmail Session](assets/webmail-live-session.png)
 
 ---
